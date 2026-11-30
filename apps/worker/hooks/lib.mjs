@@ -3,7 +3,7 @@ import { isAbsolute, resolve, sep } from 'node:path';
 
 /**
  * Shared helpers for the Claude Code hooks. Dependency-free ESM, invoked by
- * absolute path, so they run anywhere Node 22 does. With none of the ASF_*
+ * absolute path, so they run anywhere Node 26 does. With none of the ASF_*
  * variables set they do nothing and exit 0 — safe to configure on a machine
  * that also does ordinary interactive work.
  */

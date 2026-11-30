@@ -25,7 +25,7 @@ for the GCP runbook see [`HOSTING.md`](HOSTING.md).
 - macOS only: keep the checkout out of privacy-protected folders (`~/Documents`,
   `~/Desktop`, `~/Downloads`) — Docker can be denied file access there. `~/asf` or
   `~/src/` is fine. (The stack uses named volumes, so this only affects the checkout.)
-- Modes 2 and 3 (below) also need **Node ≥ 22** and **pnpm** on the host.
+- Modes 2 and 3 (below) also need **Node ≥ 26** and **pnpm** on the host.
 
 ## Install in 3 commands
 
@@ -135,7 +135,7 @@ More in [`UPGRADING.md`](UPGRADING.md) (updates, backups, restore) and
 |---|---|---|
 | **1 — containers** | Everything (Postgres, registry, api, worker) in Docker. | The default. You want the whole factory in containers and agent auth via the UI (API key, subscription token, or Claude on Google Cloud: the host's `~/.config/gcloud` is mounted read-only into the worker). |
 | **2 — host-worker** | Postgres/registry/api in containers; the **worker on this machine**, supervised across reboots (launchd / systemd `--user`). | The agent needs something only the host has: an interactive `claude login`, the host's own tools, or company-managed Claude Code settings ([`VERTEX.md`](VERTEX.md#company-managed-claude-code-settings)). |
-| **3 — dev** | Postgres in Docker; the apps on the host via `pnpm dev`. | You're developing ASF itself. Needs Node ≥ 22 + pnpm. |
+| **3 — dev** | Postgres in Docker; the apps on the host via `pnpm dev`. | You're developing ASF itself. Needs Node ≥ 26 + pnpm. |
 
 ## Reach it from other devices — Tailscale
 

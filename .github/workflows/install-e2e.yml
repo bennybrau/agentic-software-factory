@@ -72,7 +72,7 @@ jobs:
             -e RUN_EVENT_SECRET="$secret" \
             -e API_URL=http://api:8787 \
             -e REGISTRY_URL=http://registry:8788 \
-            node:22-slim node /s/m3-smoke.mjs | tee m3.log
+            node:26-slim node /s/m3-smoke.mjs | tee m3.log
           grep -q 'FINAL: state=succeeded' m3.log || { echo "m3-smoke did not reach state=succeeded"; exit 1; }
 
       - name: day-2 CLI — doctor (a fresh no-credential install is 0 or 1)
@@ -156,7 +156,7 @@ jobs:
       - uses: pnpm/action-setup@v6
         with: { version: 11.20.0 }
       - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 26, cache: pnpm }
       # worker-host.sh requires the claude CLI on PATH before it will run the worker;
       # install it so we exercise the worker's own agent-auth preflight, not the wrapper's
       # missing-CLI guard.

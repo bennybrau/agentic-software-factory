@@ -168,7 +168,7 @@ Acceptance test — the same script used in development, against the running sta
 ```bash
 docker run --rm --network asf_default -v "$PWD/scripts:/s:ro" \
   -e RUN_EVENT_SECRET=<your secret> -e API_URL=http://api:8787 -e REGISTRY_URL=http://registry:8788 \
-  node:22-slim node /s/m3-smoke.mjs
+  node:26-slim node /s/m3-smoke.mjs
 ```
 
 It runs inside the compose network (the registry is deliberately not published to the

@@ -4,7 +4,7 @@
 
 **Architecture:** four processes (`api`, `registry`, `worker`, `web`) + Postgres, as in `docs/plan.md` §4. The registry is the only DB client and runs the deterministic orchestrator; the worker executes one role task per process; the api owns every external credential behind `TicketProvider` / `ScmProvider` / `NotificationSink`.
 
-**Tech stack:** TypeScript (Node 22, pnpm, ESM), Fastify 5, Zod, `postgres` (porsager), Vite + React 18 + TanStack Query, `node:test` + `tsx`, Claude Code CLI (headless) as the first `AgentRuntime`.
+**Tech stack:** TypeScript (Node 26, pnpm, ESM), Fastify 5, Zod, `postgres` (porsager), Vite + React 18 + TanStack Query, `node:test` + `tsx`, Claude Code CLI (headless) as the first `AgentRuntime`.
 
 **Ordering principle — loop first, integrations second.** Mocks already satisfy both provider interfaces, so the risky part (durable multi-role runs under a real coding agent, with gates) is built and proven on mocks before any tracker is wired. GitHub is the first real provider for both tickets and SCM because one token covers both and the whole loop can run against a real repo in this org.
 

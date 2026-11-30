@@ -225,7 +225,7 @@ docs/IMPLEMENTATION_PLAN.md  Milestones, work packages, done-when (the how).
 
 ### Developing
 
-Needs Node 22+ and pnpm.
+Needs Node 26+ and pnpm.
 
 ```bash
 pnpm install

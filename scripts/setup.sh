@@ -242,10 +242,10 @@ if [ "$MODE" = "2" ] || [ "$MODE" = "3" ]; then
   section "Preflight (host build)"
   if command -v node >/dev/null 2>&1; then
     NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-    if [ "$NODE_MAJOR" -ge 22 ]; then ok "node $(node --version)"
-    else bad "node $(node --version) is too old; need >= 22" "install Node 22+ (https://nodejs.org or nvm)"; fi
+    if [ "$NODE_MAJOR" -ge 26 ]; then ok "node $(node --version)"
+    else bad "node $(node --version) is too old; need >= 26" "install Node 26+ (https://nodejs.org or nvm)"; fi
   else
-    bad "node not found" "install Node 22+ (https://nodejs.org or nvm)"
+    bad "node not found" "install Node 26+ (https://nodejs.org or nvm)"
   fi
   if command -v pnpm >/dev/null 2>&1; then
     ok "pnpm $(pnpm --version 2>/dev/null || true)"
@@ -262,7 +262,7 @@ if [ "$MODE" = "2" ] || [ "$MODE" = "3" ]; then
       bad "pnpm not available" "run: corepack enable  (or install pnpm), then re-run"
     fi
   else
-    bad "pnpm not available and corepack not found" "install pnpm (https://pnpm.io/installation)"
+    bad "pnpm not available and corepack not found" "install pnpm (https://pnpm.io/installation), or on Node >= 25: npm i -g corepack && corepack enable"
   fi
 fi
 

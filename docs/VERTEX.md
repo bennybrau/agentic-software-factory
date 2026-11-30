@@ -211,7 +211,7 @@ saved in the web page are what runs use.
 The database, registry and api stay in Docker; the worker runs on the Mac as a background
 service that starts when you log in
 ([`SELF_HOSTING.md`](SELF_HOSTING.md#running-the-worker-on-the-host-hybrid-mode)). It reads
-the same `~/.config/gcloud` login, and it needs Node 22+, pnpm and Claude Code on the Mac.
+the same `~/.config/gcloud` login, and it needs Node 26+, pnpm and Claude Code on the Mac.
 Pick it when runs should use the Mac's own tools or company Claude Code settings;
 otherwise mode 1 is simpler.
 

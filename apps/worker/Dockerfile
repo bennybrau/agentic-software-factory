@@ -6,8 +6,9 @@
 ARG UV_VERSION=0.11.26
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
-FROM node:22-slim AS build
-RUN corepack enable && corepack prepare pnpm@11.20.0 --activate
+FROM node:26-slim AS build
+# Node >= 25 no longer bundles corepack; install a pinned one.
+RUN npm i -g corepack@0.36.0 && corepack enable && corepack prepare pnpm@11.20.0 --activate
 WORKDIR /src
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages ./packages
@@ -22,7 +23,7 @@ RUN pnpm --filter @asf/worker --prod deploy --legacy /out
 # Debian 13 (trixie), not the bookworm default: the worker needs git >= 2.42 for
 # `git worktree add --orphan` (first delivery into an empty repo). Bookworm ships
 # 2.39, and not even bookworm-backports has a newer one.
-FROM node:22-trixie-slim
+FROM node:26-trixie-slim
 # Pin the Claude Code CLI so an image build is reproducible. Bump deliberately;
 # the worker logs the resolved `claude --version` in its `starting` event.
 # Newer models need a minimum CLI (claude-opus-5-5 needs >= 2.1.280). Keep this in
@@ -36,7 +37,7 @@ ARG CODEX_VERSION=0.159.0
 # python3: a system interpreter for repos that call `python3` directly (Debian's 3.13);
 # uv uses it when a repo's requires-python allows, so most repos need no download.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini poppler-utils python3 && rm -rf /var/lib/apt/lists/* \
- && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION} \
+ && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION} corepack@0.36.0 \
  && corepack enable pnpm yarn
 # pnpm and yarn for the agents: a target repo's own install/test/lint commands (the
 # version comes from the repo's `packageManager` field, fetched on first use).

@@ -124,6 +124,10 @@ publishes a `vX.Y.Z` release of the GHCR images
   priority or date go last. The sort is kept with the other filters.
 
 ### Changed
+- **Node 26 LTS.** The images, CI and `engines` move from Node 22 to Node 26 ("Lithium"), the
+  current LTS. Running ASF on the host (setup modes 2 and 3) now needs **Node ≥ 26**. Node ≥ 25 no
+  longer ships corepack, so run `npm i -g corepack` before `corepack enable`; the images do this
+  for you.
 - **Planned tasks has a one-line description under its title, like Activity.**
 - **A ticket's link tells same-named repositories on GitHub and GitLab apart.** With `acme/web` on
   both, a URL in the ticket picks the repository on that host; the bare `acme/web` no longer counts

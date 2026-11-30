@@ -41,7 +41,7 @@ After editing the settings catalogue (`packages/shared/src/settings.ts`), run
 
 ## Architecture
 
-pnpm monorepo, Node ≥22, TypeScript (ESM/NodeNext, strict). Four services + one
+pnpm monorepo, Node ≥26, TypeScript (ESM/NodeNext, strict). Four services + one
 shared contract package:
 
 - **`packages/shared`** — Zod schemas and the interface contracts everything

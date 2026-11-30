@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.7
 # Multi-stage: build the workspace once, then copy one app's pruned production tree.
-FROM node:22-slim AS build
-RUN corepack enable && corepack prepare pnpm@11.20.0 --activate
+FROM node:26-slim AS build
+# Node >= 25 no longer bundles corepack; install a pinned one.
+RUN npm i -g corepack@0.36.0 && corepack enable && corepack prepare pnpm@11.20.0 --activate
 WORKDIR /src
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages ./packages
@@ -13,7 +14,7 @@ RUN pnpm --filter @asf/shared build
 RUN pnpm --filter @asf/registry build
 RUN pnpm --filter @asf/registry --prod deploy --legacy /out
 
-FROM node:22-slim
+FROM node:26-slim
 WORKDIR /app
 COPY --from=build /out/dist ./apps/registry/dist
 COPY --from=build /out/node_modules ./apps/registry/node_modules

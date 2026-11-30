@@ -18,8 +18,9 @@ By contributing you agree that your contributions are licensed under the
 
 ## Dev setup
 
-You need **Node ≥ 22**, **pnpm 11** (`corepack enable` picks the pinned version from
-`package.json`), **Docker** (for Postgres) and **git ≥ 2.42**.
+You need **Node ≥ 26**, **pnpm 11** (`corepack enable` picks the pinned version from
+`package.json`; Node ≥ 25 no longer ships corepack, so `npm i -g corepack` first),
+**Docker** (for Postgres) and **git ≥ 2.42**.
 
 ```bash
 pnpm install

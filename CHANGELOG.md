@@ -140,6 +140,10 @@ publishes a `vX.Y.Z` release of the GHCR images
   it is shown again the stream reopens and the page re-reads what it missed. The api also cancels
   the registry stream when a browser leaves before it is connected.
   ([#181](https://github.com/bennybrau/agentic-software-factory/issues/181))
+- **No Node-only code in the web bundle.** The finished-today count imported `isTerminal` from the
+  main `@asf/shared` entry, which pulled Node-only modules (`node:fs/promises`, `node:path`,
+  `node:zlib`) into the browser build. It now comes from `@asf/shared/ui`, and `pnpm lint` fails on
+  any runtime import from `@asf/shared` in the web app.
 - **One unreachable repository no longer takes the whole connection down.** A configured GitHub
   repository or GitLab project (or group) that was deleted, renamed, made private or is closed to
   the token (404, 410, 451, or a 403 that isn't a rate limit) is now left out, and the others keep

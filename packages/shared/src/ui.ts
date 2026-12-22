@@ -24,3 +24,4 @@ export { parseReviewRequest, scmProviderKindSchema } from './scm.js';
 export { ticketProviderKindSchema } from './ticket.js';
 export { parseTeamMemory } from './hive-brief.js';
 export * from './refs.js';
+export { isTerminal } from './run.js';

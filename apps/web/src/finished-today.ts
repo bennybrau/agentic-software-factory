@@ -1,4 +1,5 @@
-import { isTerminal, type Run } from '@asf/shared';
+import { isTerminal } from '@asf/shared/ui';
+import type { Run } from '@asf/shared';
 
 /** Runs that ended (any terminal state, halted included) on `now`'s local calendar day. */
 export function finishedTodayCount(runs: Pick<Run, 'state' | 'finishedAt'>[], now: Date): number {

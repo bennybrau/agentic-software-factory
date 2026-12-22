@@ -28,4 +28,15 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
+  {
+    // The '@asf/shared' barrel pulls in node-only modules (node:fs) that crash the
+    // browser bundle; the web takes only types from it. Tests run under Node.
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        paths: [{ name: '@asf/shared', allowTypeImports: true, message: 'Runtime imports come from @asf/shared/ui (see packages/shared/src/ui.ts)' }],
+      }],
+    },
+  },
 );

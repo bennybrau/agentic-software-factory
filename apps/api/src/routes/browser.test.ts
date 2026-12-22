@@ -604,3 +604,28 @@ test('GET /api/events: a client that leaves before the registry answers cancels 
   assert.equal(cancelled, true, 'a registry stream that arrives after the client left is cancelled');
   await a.close();
 });
+
+test('GET /api/events: a connected client that leaves cancels its registry stream', async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) { c.enqueue(new TextEncoder().encode('event: run:event\ndata: {}\n\n')); },
+    cancel() { cancelled = true; },
+  });
+  global.fetch = (async () => new Response(body, { status: 200 })) as unknown as typeof fetch;
+  const a = await app();
+  try {
+    await a.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = a.server.address() as import('node:net').AddressInfo;
+    const http = await import('node:http');
+    await new Promise<void>((resolve, reject) => {
+      const req = http.get({ host: '127.0.0.1', port, path: '/api/events' }, (res) => {
+        let got = '';
+        res.on('data', (d) => { got += String(d); if (got.includes('run:event')) { req.destroy(); resolve(); } });
+        res.on('error', () => {}); // destroying the request aborts the response
+      });
+      req.on('error', reject);
+    });
+    for (let i = 0; i < 100 && !cancelled; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(cancelled, true);
+  } finally { await a.close(); }
+});

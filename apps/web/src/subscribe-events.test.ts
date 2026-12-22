@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { resetEventHub, subscribeEvents, type NotificationWritten, type QueueChange } from './api';
+import { followRun, resetEventHub, subscribeEvents, type NotificationWritten, type QueueChange } from './api';
 
 // A stand-in EventSource: records listeners so the test can fire frames by name.
 class FakeEventSource {
@@ -175,4 +175,30 @@ test('pagehide closes the stream; pageshow reopens it', () => {
   assert.equal(FakeEventSource.count, 2);
   FakeEventSource.last!.onopen!();
   assert.equal(loads, 1);
+});
+
+test('followRun re-reads the run each time the stream opens, and still calls onOpen', async () => {
+  const realFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: unknown) => { urls.push(String(url)); return new Response(JSON.stringify({ run: { id: 'r1' } }), { status: 200, headers: { 'content-type': 'application/json' } }); }) as typeof fetch;
+  try {
+    let details = 0;
+    let opens = 0;
+    const off = followRun('r1', () => {}, () => details++, () => opens++);
+    FakeEventSource.last!.onopen!();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(details, 1);
+    assert.equal(opens, 1);
+
+    doc.hidden = true;
+    doc.dispatch('visibilitychange');
+    doc.hidden = false;
+    doc.dispatch('visibilitychange');
+    FakeEventSource.last!.onopen!();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(details, 2, 'a run page shown again catches up');
+    assert.equal(opens, 2);
+    assert.ok(urls.every((u) => u.includes('/runs/r1')));
+    off();
+  } finally { globalThis.fetch = realFetch; }
 });

@@ -306,6 +306,22 @@ test('#177: the preview suggests nothing for an issue whose own repository was l
   } finally { restore(); }
 });
 
+test('#177: the preview preselects nothing when the title names a left-out repository, even if the body names a working one', async () => {
+  const restore = stubGithub(readOnlyWeb);
+  try {
+    const tickets = new MockTicketProvider();
+    const get = tickets.get.bind(tickets);
+    let text = { title: 'Fix acme/web', body: 'The API in acme/api is fine.' };
+    tickets.get = async (id: string) => ({ ...(await get(id)), ...text });
+    const a = await readOnlyWebApp(tickets);
+    const suggested = async () => (await a.inject({ method: 'GET', url: '/api/tickets/asf-1/dispatch' })).json().suggestedRepoId;
+    assert.equal(await suggested(), null);
+    text = { title: 'Fix acme/api', body: 'Called from acme/web.' };
+    assert.equal(await suggested(), 'acme/api', 'the working one is still preselected when the title names it');
+    await a.close();
+  } finally { restore(); }
+});
+
 test('preview suggestedRepoId is null for a mock ticket (provider has no suggestion)', async () => {
   const a = await app();
   const res = await a.inject({ method: 'GET', url: '/api/tickets/asf-1/dispatch' });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Repo, ScmProvider, Ticket, TicketProvider } from '@asf/shared';
-import { startReadiness, pickRepo, previewRepo, repoOnHost } from './start-readiness.js';
+import { startReadiness, pickRepo, previewRepo, repoOnHost, skippedAs } from './start-readiness.js';
 import { MockScmProvider } from './providers/scm/mock.js';
 import { MockTicketProvider } from './providers/tickets/mock.js';
 import { ScmSet } from './providers/scm/set.js';
@@ -274,4 +274,12 @@ test('#177: neither named: the only repository; a skipped group named in the tex
 test('#177: a requested working repository always starts there', async () => {
   const { picked } = await whereFor(about('Fix acme/web'), 'acme/api');
   assert.ok(picked.ok && picked.repo.id === 'acme/api');
+});
+
+test('#177: skippedAs finds a skipped repository by ref or bare path, never a skipped group', () => {
+  const skipped = [WEB, PLATFORM];
+  assert.equal(skippedAs(skipped, 'acme/web', 'github'), WEB);
+  assert.equal(skippedAs(skipped, 'github:acme/web', 'github'), WEB);
+  assert.equal(skippedAs(skipped, 'acme/platform', 'github'), undefined);
+  assert.equal(skippedAs(skipped, 'acme/api', 'github'), undefined);
 });

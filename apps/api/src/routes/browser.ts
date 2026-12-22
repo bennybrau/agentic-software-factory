@@ -370,15 +370,28 @@ export function registerBrowserRoutes(app: FastifyInstance, deps: { tickets: Tic
   app.get('/api/events', async (_req, reply) => {
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     reply.raw.write('event: hello\ndata: {}\n\n');
-    const upstream = await fetch(`${config.registryUrl}/internal/events/runs`, { headers: { 'x-run-secret': config.runEventSecret } });
+    // Listen for the client leaving before awaiting the registry: a tab that closes (or
+    // hides) while the upstream fetch is in flight must not leak a registry stream.
+    const aborter = new AbortController();
+    let gone = false;
+    const closed = new Promise<void>((resolve) => reply.raw.on('close', () => { gone = true; aborter.abort(); resolve(); }));
+    let upstream: Response;
+    try {
+      upstream = await fetch(`${config.registryUrl}/internal/events/runs`, { headers: { 'x-run-secret': config.runEventSecret }, signal: aborter.signal });
+    } catch (e) {
+      if (gone) return;
+      throw e;
+    }
+    if (gone) { await upstream.body?.cancel().catch(() => {}); return; }
     const reader = upstream.body!.getReader();
     const ping = setInterval(() => reply.raw.write(': ping\n\n'), 25_000);
     const pump = async () => {
       try { for (;;) { const { value, done } = await reader.read(); if (done) break; reply.raw.write(Buffer.from(value)); } } catch { /* client or upstream gone */ }
     };
     void pump();
-    reply.raw.on('close', () => { clearInterval(ping); reader.cancel().catch(() => {}); });
-    await new Promise<void>((resolve) => reply.raw.on('close', resolve));
+    await closed;
+    clearInterval(ping);
+    reader.cancel().catch(() => {});
   });
 }
 

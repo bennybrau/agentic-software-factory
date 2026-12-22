@@ -134,6 +134,12 @@ publishes a `vX.Y.Z` release of the GHCR images
   as naming either, so you're asked which one.
 
 ### Fixed
+- **One live stream per tab, none while hidden.** The bell, the active-work panel and the page now
+  share one event stream instead of opening one each, so several open tabs no longer use up the
+  browser's connections and stall reloads. A hidden tab (or one being left) holds no stream; when
+  it is shown again the stream reopens and the page re-reads what it missed. The api also cancels
+  the registry stream when a browser leaves before it is connected.
+  ([#181](https://github.com/bennybrau/agentic-software-factory/issues/181))
 - **One unreachable repository no longer takes the whole connection down.** A configured GitHub
   repository or GitLab project (or group) that was deleted, renamed, made private or is closed to
   the token (404, 410, 451, or a 403 that isn't a rate limit) is now left out, and the others keep

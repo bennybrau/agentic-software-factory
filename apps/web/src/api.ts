@@ -226,31 +226,108 @@ export interface QueueChange { id: string; state: string }
 /** A notification row that just committed (a `notification` frame). */
 export interface NotificationWritten { id: string; kind: string }
 
+interface Subscriber {
+  onEvent: (e: RunEvent) => void;
+  onOpen?: () => void;
+  onQueue?: (c: QueueChange) => void;
+  onNotification?: (n: NotificationWritten) => void;
+}
+
+// One stream per tab, shared by every subscriber (browsers allow only ~6 connections
+// per origin, and each open tab used to hold one per bell, panel and page). A hidden
+// tab, or one being left, holds none: showing it again reopens the stream and fires
+// every `onOpen`, so pages re-read what they missed.
+const hub = {
+  subs: new Set<Subscriber>(),
+  es: null as EventSource | null,
+  open: false,
+  leaving: false,
+  watching: false,
+};
+
+function hubDeliver<T>(data: string, pick: (s: Subscriber) => ((v: T) => void) | undefined): void {
+  let v: T;
+  try { v = JSON.parse(data); } catch { return; }
+  for (const s of [...hub.subs]) {
+    const fn = pick(s);
+    if (fn) try { fn(v); } catch { /* one subscriber's error doesn't stop the rest */ }
+  }
+}
+
+function hubOpened(): void {
+  for (const s of [...hub.subs]) if (s.onOpen) try { s.onOpen(); } catch { /* ignore */ }
+}
+
+function hubClose(): void {
+  hub.es?.close();
+  hub.es = null;
+  hub.open = false;
+}
+
+function hubSync(): void {
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  const want = hub.subs.size > 0 && !hidden && !hub.leaving;
+  if (!want) { hubClose(); return; }
+  if (hub.es) return;
+  const es = new EventSource('/api/events');
+  hub.es = es;
+  es.onopen = () => { if (hub.es !== es) return; hub.open = true; hubOpened(); };
+  es.onerror = () => { if (hub.es === es) hub.open = false; };
+  es.addEventListener('run:event', (ev) => { if (hub.es === es) hubDeliver<RunEvent>((ev as MessageEvent).data, (s) => s.onEvent); });
+  es.addEventListener('queue:changed', (ev) => { if (hub.es === es) hubDeliver<QueueChange>((ev as MessageEvent).data, (s) => s.onQueue); });
+  es.addEventListener('notification', (ev) => { if (hub.es === es) hubDeliver<NotificationWritten>((ev as MessageEvent).data, (s) => s.onNotification); });
+}
+
+function hubWatch(): void {
+  if (hub.watching) return;
+  hub.watching = true;
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', hubSync);
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', hubPageHide);
+    window.addEventListener('pageshow', hubPageShow);
+  }
+}
+
+function hubPageHide(): void { hub.leaving = true; hubSync(); }
+function hubPageShow(): void { hub.leaving = false; hubSync(); }
+
+/** Tests only: drop every subscriber and the stream, and forget the page listeners. */
+export function resetEventHub(): void {
+  hub.subs.clear();
+  hubClose();
+  hub.leaving = false;
+  hub.watching = false;
+}
+
 /**
  * Subscribe to the run event stream. Calls back on every run:event frame, and
- * `onOpen` each time the stream opens — again after a reconnect, so a caller can
- * fetch what it missed. `onQueue` gets each queue:changed frame on the same
- * connection (browsers allow only ~6 per origin, so no second stream), and
- * `onNotification` each notification frame.
+ * `onOpen` each time the stream opens — again after a reconnect or when a hidden
+ * tab is shown, so a caller can fetch what it missed. `onQueue` gets each
+ * queue:changed frame and `onNotification` each notification frame. Every caller
+ * in a tab shares one connection.
  */
 export function subscribeEvents(onEvent: (e: RunEvent) => void, onOpen?: () => void, opts: { onQueue?: (c: QueueChange) => void; onNotification?: (n: NotificationWritten) => void } = {}): () => void {
-  const es = new EventSource('/api/events');
-  if (onOpen) es.onopen = () => onOpen();
-  es.addEventListener('run:event', (ev) => { try { onEvent(JSON.parse((ev as MessageEvent).data)); } catch { /* ignore */ } });
-  const { onQueue, onNotification } = opts;
-  if (onQueue) es.addEventListener('queue:changed', (ev) => { try { onQueue(JSON.parse((ev as MessageEvent).data)); } catch { /* ignore */ } });
-  if (onNotification) es.addEventListener('notification', (ev) => { try { onNotification(JSON.parse((ev as MessageEvent).data)); } catch { /* ignore */ } });
-  return () => es.close();
+  const sub: Subscriber = { onEvent, onOpen, onQueue: opts.onQueue, onNotification: opts.onNotification };
+  hub.subs.add(sub);
+  hubWatch();
+  hubSync();
+  if (hub.open && onOpen) {
+    const es = hub.es;
+    queueMicrotask(() => { if (hub.subs.has(sub) && hub.es === es) try { onOpen(); } catch { /* ignore */ } });
+  }
+  return () => { if (hub.subs.delete(sub)) hubSync(); };
 }
 
 /**
  * A run page's live feed: each pushed event for `runId` goes to onEvent and the run is
- * re-read into onDetail, so the page follows the run with no reload.
+ * re-read into onDetail, so the page follows the run with no reload. Each (re)open
+ * re-reads it too, so a tab shown again catches up.
  */
 export function followRun(runId: string, onEvent: (e: RunEvent) => void, onDetail: (d: RunDetail) => void, onOpen?: () => void): () => void {
+  const reread = () => { api.run(runId).then(onDetail).catch(() => {}); };
   return subscribeEvents((e) => {
     if (e.runId !== runId) return;
     onEvent(e);
-    api.run(runId).then(onDetail).catch(() => {});
-  }, onOpen);
+    reread();
+  }, () => { reread(); onOpen?.(); });
 }

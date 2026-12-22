@@ -577,3 +577,55 @@ test('POST /api/runs/:id/move returns 409 with the registry\'s reason when it re
   assert.match(res.json().reason, /task running/);
   await a.close();
 });
+
+test('GET /api/events: a client that leaves before the registry answers cancels the upstream stream', async () => {
+  let signal: AbortSignal | undefined;
+  let answer!: (r: Response) => void;
+  global.fetch = ((_url: string, init?: { signal?: AbortSignal }) => {
+    signal = init?.signal;
+    return new Promise<Response>((resolve) => { answer = resolve; });
+  }) as unknown as typeof fetch;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } });
+  const a = await app();
+  await a.listen({ port: 0, host: '127.0.0.1' });
+  const { port } = a.server.address() as import('node:net').AddressInfo;
+  const http = await import('node:http');
+  await new Promise<void>((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/events' }, (res) => {
+      res.once('data', () => { req.destroy(); resolve(); });
+    });
+    req.on('error', reject);
+  });
+  for (let i = 0; i < 100 && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(signal?.aborted, true, 'the in-flight registry fetch is aborted');
+  answer(new Response(body, { status: 200 }));
+  for (let i = 0; i < 100 && !cancelled; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(cancelled, true, 'a registry stream that arrives after the client left is cancelled');
+  await a.close();
+});
+
+test('GET /api/events: a connected client that leaves cancels its registry stream', async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) { c.enqueue(new TextEncoder().encode('event: run:event\ndata: {}\n\n')); },
+    cancel() { cancelled = true; },
+  });
+  global.fetch = (async () => new Response(body, { status: 200 })) as unknown as typeof fetch;
+  const a = await app();
+  try {
+    await a.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = a.server.address() as import('node:net').AddressInfo;
+    const http = await import('node:http');
+    await new Promise<void>((resolve, reject) => {
+      const req = http.get({ host: '127.0.0.1', port, path: '/api/events' }, (res) => {
+        let got = '';
+        res.on('data', (d) => { got += String(d); if (got.includes('run:event')) { req.destroy(); resolve(); } });
+        res.on('error', () => {}); // destroying the request aborts the response
+      });
+      req.on('error', reject);
+    });
+    for (let i = 0; i < 100 && !cancelled; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(cancelled, true);
+  } finally { await a.close(); }
+});

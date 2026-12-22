@@ -23,7 +23,7 @@ export function ActiveWork({ onToday }: { onToday?: (t: TodayWire) => void } = {
   const onTodayRef = useRef(onToday);
   onTodayRef.current = onToday;
   const load = () => api.today().then((t) => { setData(t); onTodayRef.current?.(t); }).catch(() => {});
-  useEffect(() => { load(); return subscribeEvents(() => load(), undefined, { onQueue: () => load() }); }, []);
+  useEffect(() => { load(); return subscribeEvents(() => load(), () => load(), { onQueue: () => load() }); }, []);
 
   if (!data) return <div className="muted" style={{ marginBottom: 16 }}>Loading…</div>;
   const { waitingOnYou, running, queued } = data;

@@ -122,7 +122,7 @@ export function ChatRun() {
 
   useEffect(() => {
     load();
-    return subscribeEvents((e) => { if (e.runId === runId) load(); });
+    return subscribeEvents((e) => { if (e.runId === runId) load(); }, load);
   }, [runId, load]);
   useEffect(() => { api.startReadiness().then((r) => { if (r.ok) setRepos(r.repos); }).catch(() => {}); }, []);
 

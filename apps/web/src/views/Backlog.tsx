@@ -53,7 +53,7 @@ export function Backlog() {
     api.fleet().then(setFleet).catch(() => {});
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => subscribeEvents(() => { void refetchToday(); }, undefined, { onQueue: () => loadRefusals() }), [refetchToday]);
+  useEffect(() => subscribeEvents(() => { void refetchToday(); }, () => loadRefusals(), { onQueue: () => loadRefusals() }), [refetchToday]);
   useEffect(() => { api.fleet().then(setFleet).catch(() => {}); }, []);
   const upNextCount = upNextCountText(today?.queued.length ?? 0);
   const budgetLine = fleet ? budgetReachedText(fleet.monthCostUsd, fleet.monthlyBudgetUsd) : null;

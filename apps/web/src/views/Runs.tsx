@@ -51,7 +51,7 @@ export function Runs() {
     api.runs(query).then((d) => { setRuns(d.runs); setTotal(d.total); }).catch(() => {}).finally(() => setLoading(false));
   }, [query]);
   // Reload whenever a filter or the page changes; SSE also refreshes the current view.
-  useEffect(() => { load(); return subscribeEvents(() => load()); }, [load]);
+  useEffect(() => { load(); return subscribeEvents(() => load(), load); }, [load]);
   // Any filter change resets to page 1.
   const resetTo = (setter: (v: string) => void) => (v: string) => { setter(v); setOffset(0); };
 

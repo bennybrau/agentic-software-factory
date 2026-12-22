@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@asf/shared": "workspace:*",
-    "fastify": "^5.12.7",
-    "postgres": "^3.4.5"
+    "fastify": "^5.12.10",
+    "postgres": "^3.4.11"
   }
 }

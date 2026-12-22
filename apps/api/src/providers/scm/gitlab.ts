@@ -1,8 +1,9 @@
 import {
   isFactoryComment, markFactoryComment,
-  type ChangeRequest, type Preflight, type Repo, type ReviewThread, type ScmProvider,
+  type ChangeRequest, type Preflight, type Repo, type ReviewThread, type ScmProvider, type SkippedRepo,
 } from '@asf/shared';
 import { credentialRejected } from '../rejected.js';
+import { allSkipped, rateLimitNote, repoSkipReason } from '../repo-skip.js';
 import { changeRequestMentionsKey } from './ticket-key.js';
 
 /**
@@ -134,7 +135,7 @@ export class GitlabScmProvider implements ScmProvider {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(`GitLab ${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
+      throw new Error(`GitLab ${method} ${path} → ${res.status}: ${rateLimitNote(res)}${text.slice(0, 300)}`);
     }
     return (res.status === 204 ? (undefined as T) : ((await res.json()) as T));
   }
@@ -182,48 +183,67 @@ export class GitlabScmProvider implements ScmProvider {
     if (!this.cfg.token) return { ok: false, reason: 'GITLAB_TOKEN is empty' };
     const status = (e: unknown) => Number(/→ (\d{3}):/.exec((e as Error).message)?.[1] ?? 0);
     let me: { username: string };
+    const skipped: SkippedRepo[] = [];
     try {
       // /user (not a search) so a dead token fails outright rather than 200-empty.
       me = await this.gl<{ username: string }>('GET', '/user');
       this.me = me.username;
+      // Verify Developer+ (push/merge) on each configured project — a read-only
+      // token would open an MR then fail to merge. A project or group that is gone,
+      // closed to us or read-only is left out (repo-skip.ts); the rest still work.
+      for (const rp of this.cfg.repos) {
+        const got = await this.usable(rp);
+        if ('reason' in got) skipped.push({ repo: rp, reason: got.reason });
+      }
+      for (const g of this.cfg.groups ?? []) {
+        try {
+          await this.gl('GET', `/groups/${this.pid(g)}`);
+        } catch (e) {
+          const reason = repoSkipReason('GitLab', g, e);
+          if (reason === null) throw e;
+          skipped.push({ repo: g, reason, group: true });
+        }
+      }
     } catch (e) {
       if (status(e) === 401) return credentialRejected('GitLab');
       return { ok: false, reason: (e as Error).message };
     }
-    // Verify Developer+ (push/merge) on each configured project — a read-only
-    // token would open an MR then fail to merge.
-    for (const rp of this.cfg.repos) {
-      let p: GlProject;
-      try {
-        p = await this.gl<GlProject>('GET', `/projects/${this.pid(rp)}`);
-      } catch (e) {
-        if (status(e) === 404) return { ok: false, reason: `GitLab can’t find the project ${rp}. Check the spelling (group/project), or that ${me.username} has access to it.` };
-        return { ok: false, reason: (e as Error).message };
-      }
-      const level = Math.max(
-        p.permissions?.project_access?.access_level ?? 0,
-        p.permissions?.group_access?.access_level ?? 0,
-      );
-      if (level < DEVELOPER) return { ok: false, reason: `token lacks push access to ${rp}` };
+    const configured = this.cfg.repos.length + (this.cfg.groups?.length ?? 0);
+    if (skipped.length && skipped.length === configured) return allSkipped(skipped);
+    return skipped.length ? { ok: true, identity: me.username, skipped } : { ok: true, identity: me.username };
+  }
+
+  /**
+   * One configured project, or why it is left out: gone or closed to us
+   * (repo-skip.ts), or below Developer. Any other failure throws.
+   */
+  private async usable(rp: string): Promise<{ project: GlProject } | { reason: string }> {
+    let p: GlProject;
+    try {
+      p = await this.gl<GlProject>('GET', `/projects/${this.pid(rp)}`);
+    } catch (e) {
+      const reason = repoSkipReason('GitLab', rp, e);
+      if (reason === null) throw e;
+      return { reason };
     }
-    for (const g of this.cfg.groups ?? []) {
-      try {
-        await this.gl('GET', `/groups/${this.pid(g)}`);
-      } catch (e) {
-        if (status(e) === 404 || status(e) === 403) return { ok: false, reason: `GitLab can’t find the group ${g}, or ${me.username} can’t see it. Check the spelling (group or group/subgroup) and that ${me.username} is a member.` };
-        return { ok: false, reason: (e as Error).message };
-      }
-    }
-    return { ok: true, identity: me.username };
+    const level = Math.max(
+      p.permissions?.project_access?.access_level ?? 0,
+      p.permissions?.group_access?.access_level ?? 0,
+    );
+    if (level < DEVELOPER) return { reason: `The token can’t push to ${rp}.` };
+    return { project: p };
   }
 
   async searchRepos(q: string): Promise<Repo[]> {
     const needle = q.toLowerCase();
     if (!this.cfg.groups?.length) {
-      // Scope to the configured projects; match by substring. Fetch each once.
+      // Scope to the configured projects; match by substring. Fetch each once; a skipped one drops out.
       const matches = this.cfg.repos.filter((rp) => rp.toLowerCase().includes(needle));
       const out: Repo[] = [];
-      for (const rp of matches) out.push(this.toRepo(await this.gl<GlProject>('GET', `/projects/${this.pid(rp)}`)));
+      for (const rp of matches) {
+        const got = await this.usable(rp);
+        if ('project' in got) out.push(this.toRepo(got.project));
+      }
       return out;
     }
     return (await this.listAll()).filter((r) => r.path.toLowerCase().includes(needle));
@@ -236,22 +256,32 @@ export class GitlabScmProvider implements ScmProvider {
     const byPath = new Map<string, Repo>();
     for (const g of this.cfg.groups ?? []) {
       // The list items carry everything toRepo needs, so no per-project GET.
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const params = new URLSearchParams({
-          include_subgroups: 'true', archived: 'false', with_shared: 'false',
-          min_access_level: String(DEVELOPER), per_page: '100', page: String(page),
-        });
-        const ps = await this.gl<GlProject[]>('GET', `/groups/${this.pid(g)}/projects?${params}`);
-        for (const p of ps) {
-          if (exclude.some((re) => re.test(p.path_with_namespace))) continue;
-          byPath.set(p.path_with_namespace, this.toRepo(p));
+      const found: GlProject[] = [];
+      try {
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          const params = new URLSearchParams({
+            include_subgroups: 'true', archived: 'false', with_shared: 'false',
+            min_access_level: String(DEVELOPER), per_page: '100', page: String(page),
+          });
+          const ps = await this.gl<GlProject[]>('GET', `/groups/${this.pid(g)}/projects?${params}`);
+          found.push(...ps);
+          if (ps.length < 100) break;
         }
-        if (ps.length < 100) break;
+      } catch (e) {
+        // A group that is gone or closed to us drops out; the others still list.
+        if (repoSkipReason('GitLab', g, e) === null) throw e;
+        continue;
+      }
+      for (const p of found) {
+        if (exclude.some((re) => re.test(p.path_with_namespace))) continue;
+        byPath.set(p.path_with_namespace, this.toRepo(p));
       }
     }
-    // An explicit GITLAB_REPOS entry always wins over an exclude.
+    // An explicit GITLAB_REPOS entry always wins over an exclude; a skipped one drops out.
     for (const rp of this.cfg.repos) {
-      const r = this.toRepo(await this.gl<GlProject>('GET', `/projects/${this.pid(rp)}`));
+      const got = await this.usable(rp);
+      if (!('project' in got)) continue;
+      const r = this.toRepo(got.project);
       byPath.set(r.path, r);
     }
     const repos = [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));

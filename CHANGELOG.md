@@ -134,6 +134,14 @@ publishes a `vX.Y.Z` release of the GHCR images
   as naming either, so you're asked which one.
 
 ### Fixed
+- **One unreachable repository no longer takes the whole connection down.** A configured GitHub
+  repository or GitLab project (or group) that was deleted, renamed, made private or is closed to
+  the token (404, 410, 451, or a 403 that isn't a rate limit) is now left out, and the others keep
+  working for tickets and code. The connection check, Settings (one ⚠ line per repository) and
+  "Save and check it works" say which were left out and why; the repository picker leaves out a
+  repository the token can't push to, and starting work there is refused with the reason. A dead
+  token, a rate limit, a server error or a network error still fails the check, and if every
+  repository is left out the check fails naming them.
 - **A run moved to another repository starts there with a clean checkout.** Its next step used to
   carry on in the old repository's checkout; the worker now discards that checkout and sets up a
   fresh one from the new repository. Nothing is pushed or deleted on either remote.

@@ -1,3 +1,4 @@
+import type { SkippedRepo } from '@asf/shared';
 import type { TicketSet } from './providers/tickets/set.js';
 import type { ScmSet } from './providers/scm/set.js';
 import { orgSettingsLoaded } from './settings.js';
@@ -10,7 +11,8 @@ import { orgSettingsLoaded } from './settings.js';
  * most every ~30s.
  */
 
-export type Pf = { ok: boolean; identity?: string; reason?: string; credentialRejected?: boolean };
+/** `skipped`: repositories a passing check left out (#177); setup shows them, `/health` doesn't. */
+export type Pf = { ok: boolean; identity?: string; reason?: string; credentialRejected?: boolean; skipped?: SkippedRepo[] };
 export interface PreflightDeps { tickets: Pick<TicketSet, 'connections' | 'registryFor' | 'invalidate'>; scm: Pick<ScmSet, 'connections' | 'registryFor' | 'invalidate'> }
 export type Side = keyof PreflightDeps;
 export type ConnectionPf = { connection: string; pf: Pf };

@@ -201,16 +201,24 @@ export function SecretField({ s, label, value, onChange, placeholder, howTo }: {
   );
 }
 
+export type CheckResult = { ok: boolean; identity?: string; reason?: string; code?: string; skipped?: { repo: string; reason: string }[] };
+
+/** What a finished check says: who we connected as, and which repositories were left out and why (#177). */
+export function checkResultText(r: CheckResult): { ok: boolean; text: string } {
+  if (!r.ok) return { ok: false, text: r.code && r.reason ? r.reason : friendlyReason(r.reason) }; // a coded answer is already written for people
+  const left = r.skipped?.length ? `. Left out: ${r.skipped.map((s) => `${s.repo} (${s.reason})`).join(' ')}` : '';
+  return { ok: true, text: `${r.identity ? `Connected as ${r.identity}` : 'Connected'}${left}` };
+}
+
 /** "Check it works": runs a live preflight and shows who we connected as. */
-export function CheckButton({ run, save }: { run: () => Promise<{ ok: boolean; identity?: string; reason?: string; code?: string }>; save: () => Promise<boolean> }) {
+export function CheckButton({ run, save }: { run: () => Promise<CheckResult>; save: () => Promise<boolean> }) {
   const [state, setState] = useState<'idle' | 'busy' | { ok: boolean; text: string }>('idle');
   const go = async () => {
     setState('busy');
     // Save first so the check tests what's on screen. A validation error shows by the Save button.
     if (!(await save())) return setState('idle');
     try {
-      const r = await run();
-      setState(r.ok ? { ok: true, text: r.identity ? `Connected as ${r.identity}` : 'Connected' } : { ok: false, text: r.code && r.reason ? r.reason : friendlyReason(r.reason) }); // a coded answer is already written for people
+      setState(checkResultText(await run()));
     } catch (e) { setState({ ok: false, text: friendlyReason(String(e)) }); }
   };
   return (

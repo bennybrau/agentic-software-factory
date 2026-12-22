@@ -215,13 +215,13 @@ test('preflight: a revoked/expired token (401) is a plain, flagged failure, not 
 test('preflight: other failures keep the raw detail and no rejected flag', async () => {
   const s = stubFetch([
     { m: 'GET', re: /\/user$/, json: { login: 'octocat' } },
-    { m: 'GET', re: /\/repos\/acme\/widgets$/, status: 404, json: { message: 'Not Found' } },
+    { m: 'GET', re: /\/repos\/acme\/widgets$/, status: 500, json: { message: 'Server Error' } },
   ]);
   try {
     const r = await new GithubTicketProvider(cfg()).preflight() as { ok: false; reason: string; credentialRejected?: boolean };
     assert.equal(r.ok, false);
     assert.equal(r.credentialRejected, undefined);
-    assert.match(r.reason, /404/);
+    assert.match(r.reason, /500/);
   } finally { s.restore(); }
 });
 
@@ -280,5 +280,55 @@ test('list keeps state=all when a label rule could make a closed issue active; t
     assert.match(s.calls[0].url, /state=all/);
     await p.list({ scope: ['acme/widgets'], updatedWithinDays: 7, limit: 50 });
     assert.match(s.calls[1].url, /&since=\d{4}-\d\d-\d\dT/);
+  } finally { s.restore(); }
+});
+
+// --- #177: a missing issue is not a missing repository; a listing with every repository skipped says why ---
+const NOT_FOUND = { status: 404, json: { message: 'Not Found' } };
+
+test('get: a missing issue in a healthy repository says the issue is gone, not the repository', async () => {
+  const s = stubFetch([
+    { m: 'GET', re: /\/repos\/acme\/widgets\/issues\/999$/, ...NOT_FOUND },
+    { m: 'GET', re: /\/repos\/acme\/widgets$/, json: { full_name: 'acme/widgets' } },
+  ]);
+  try {
+    await assert.rejects(new GithubTicketProvider(cfg()).get('acme/widgets#999'),
+      { message: 'Can’t read acme/widgets#999. There is no such issue in acme/widgets, or it was deleted.' });
+  } finally { s.restore(); }
+});
+
+test('get: a missing repository names the repository', async () => {
+  const s = stubFetch([{ m: 'GET', re: /\/repos\/acme\/gone(\/issues\/3)?$/, ...NOT_FOUND }]);
+  try {
+    await assert.rejects(new GithubTicketProvider(cfg()).get('acme/gone#3'),
+      { message: 'Can’t read acme/gone#3. GitHub can’t find acme/gone. It was renamed, deleted or made private, or the token can’t see it.' });
+  } finally { s.restore(); }
+});
+
+test('get: the repository check failing for another reason throws that failure', async () => {
+  const s = stubFetch([
+    { m: 'GET', re: /\/repos\/acme\/widgets\/issues\/999$/, ...NOT_FOUND },
+    { m: 'GET', re: /\/repos\/acme\/widgets$/, status: 500, json: { message: 'Server Error' } },
+  ]);
+  try {
+    await assert.rejects(new GithubTicketProvider(cfg()).get('acme/widgets#999'), /GET \/repos\/acme\/widgets → 500/);
+  } finally { s.restore(); }
+});
+
+test('list: every repository in scope skipped rejects, naming each; one of three skipped lists the other two', async () => {
+  const repos = ['acme/a', 'acme/b', 'acme/c'];
+  let s = stubFetch([{ m: 'GET', re: /\/repos\/acme\/[abc]\/issues\?/, ...NOT_FOUND }]);
+  try {
+    await assert.rejects(new GithubTicketProvider(cfg({ repos })).list({ scope: [], limit: 100 }),
+      { message: repos.map((r) => `GitHub can’t find ${r}. It was renamed, deleted or made private, or the token can’t see it.`).join(' ') });
+  } finally { s.restore(); }
+  s = stubFetch([
+    { m: 'GET', re: /\/repos\/acme\/b\/issues\?/, ...NOT_FOUND },
+    { m: 'GET', re: /\/repos\/acme\/a\/issues\?/, json: [{ ...ISSUE_OPEN, number: 1 }] },
+    { m: 'GET', re: /\/repos\/acme\/c\/issues\?/, json: [{ ...ISSUE_OPEN, number: 3 }] },
+  ]);
+  try {
+    const { tickets } = await new GithubTicketProvider(cfg({ repos })).list({ scope: [], limit: 100 });
+    assert.deepEqual(tickets.map((t) => t.id).sort(), ['acme/a#1', 'acme/c#3']);
   } finally { s.restore(); }
 });

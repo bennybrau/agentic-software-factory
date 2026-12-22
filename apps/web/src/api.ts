@@ -22,7 +22,10 @@ export interface RunsQuery { state?: string; teamName?: string; deliveryOutcome?
 export interface Identity { user: string; verified: boolean; mode: string }
 export interface Fleet extends FleetWire { monthCostUsd: number; monthUnpricedRuns?: number; /** 0 or absent (an older api): no budget. */ monthlyBudgetUsd?: number }
 // Mirrors SetupItem/SetupStatus in apps/api/src/routes/setup.ts (the first-run checklist, #83).
-export interface SetupItem { id: string; title: string; done: boolean; optional?: boolean; reason?: string; warning?: string; identity?: string; envPinned?: boolean; link: string; problem?: 'credential-rejected' | 'connection-failed' }
+/** A configured repository (or GitLab group) a passing check left out, and why (#177). */
+export interface SkippedRepo { repo: string; reason: string }
+export interface SetupConnection { connection: string; ok: boolean; identity?: string; reason?: string; skipped?: SkippedRepo[] }
+export interface SetupItem { id: string; title: string; done: boolean; optional?: boolean; reason?: string; warning?: string; identity?: string; envPinned?: boolean; link: string; problem?: 'credential-rejected' | 'connection-failed'; connections?: SetupConnection[] }
 export interface SetupStatus { items: SetupItem[]; complete: boolean }
 // Mirrors apps/api/src/routes/skills.ts: the list sends file sizes, not contents.
 export type SkillSummary = Omit<ThirdPartySkill, 'files'> & { files: { path: string; size: number }[] };
@@ -164,8 +167,8 @@ export const api = {
     send(`/api/settings/${encodeURIComponent(key)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) })
       .then(async (r) => ({ status: r.status, body: await r.json() as { settings?: SettingView[]; reason?: string } })),
   deleteSetting: (key: string) => send(`/api/settings/${encodeURIComponent(key)}`, { method: 'DELETE' }).then(j<{ settings: SettingView[] }>),
-  ticketPreflight: (connection?: string) => send(`/api/providers/ticket/preflight${connection ? `?connection=${encodeURIComponent(connection)}` : ''}`).then(j<{ connection?: string; kind?: string; ok: boolean; identity?: string; reason?: string }>),
-  scmPreflight: (connection?: string) => send(`/api/providers/scm/preflight${connection ? `?connection=${encodeURIComponent(connection)}` : ''}`).then(j<{ connection?: string; kind?: string; ok: boolean; identity?: string; reason?: string }>),
+  ticketPreflight: (connection?: string) => send(`/api/providers/ticket/preflight${connection ? `?connection=${encodeURIComponent(connection)}` : ''}`).then(j<{ connection?: string; kind?: string; ok: boolean; identity?: string; reason?: string; skipped?: SkippedRepo[] }>),
+  scmPreflight: (connection?: string) => send(`/api/providers/scm/preflight${connection ? `?connection=${encodeURIComponent(connection)}` : ''}`).then(j<{ connection?: string; kind?: string; ok: boolean; identity?: string; reason?: string; skipped?: SkippedRepo[] }>),
   models: () => send('/api/models').then(j<{ models: { id: string; label: string; tier: string; providerId: string; runtimes: string[] }[] }>),
   vertexCheckStart: (req: { projectId: string; region: string; models: string[] }) => sendJson<{ id: string }>('POST', '/api/providers/vertex/check', req),
   vertexCheck: (id: string) => send(`/api/providers/vertex/check/${encodeURIComponent(id)}`).then(j<VertexCheckState>),

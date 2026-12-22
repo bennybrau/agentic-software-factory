@@ -115,7 +115,13 @@ export interface TicketProviderCapabilities {
  * 401 to the saved token (revoked, expired, mistyped) — the one failure whose fix
  * is always "paste a new token", so the UI can say exactly that.
  */
-export type Preflight = { ok: true; identity: string } | { ok: false; reason: string; credentialRejected?: boolean };
+/**
+ * A configured repository (or GitLab group) a check left out, and why, in words a person reads.
+ * `group`: a GitLab group, not a repository (a group path like `acme/platform` looks like one).
+ */
+export type SkippedRepo = { repo: string; reason: string; group?: true };
+/** `skipped`: the connection works, but these configured repositories could not be used and were left out. */
+export type Preflight = { ok: true; identity: string; skipped?: SkippedRepo[] } | { ok: false; reason: string; credentialRejected?: boolean };
 
 export interface TicketProvider {
   readonly kind: TicketProviderKind;

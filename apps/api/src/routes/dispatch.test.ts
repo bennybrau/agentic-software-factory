@@ -259,6 +259,53 @@ test('preview suggests the issue\'s own repo when the SCM knows it', async () =>
   } finally { restore(); }
 });
 
+// #177: acme/web is readable but read-only, so the start check leaves it out. getRepo would still
+// read it, so neither the POST nor the preview may fall back to it.
+const ghRepoJson = (rp: string, push: boolean) => ({ full_name: rp, html_url: `https://github.com/${rp}`, default_branch: 'main', clone_url: `https://github.com/${rp}.git`, id: rp.length, permissions: { push } });
+const readOnlyWeb = [
+  { m: 'GET', re: /\/user$/, json: { login: 'octocat' } },
+  { m: 'GET', re: /\/repos\/acme\/api$/, json: ghRepoJson('acme/api', true) },
+  { m: 'GET', re: /\/repos\/acme\/web$/, json: ghRepoJson('acme/web', false) },
+  { m: 'GET', re: /\/repos\/acme\/web\/issues\/9$/, json: { number: 9, title: 'T', body: '', html_url: 'https://github.com/acme/web/issues/9', state: 'open', labels: [], assignee: null, updated_at: '2026-09-14T00:00:00Z' } },
+];
+async function readOnlyWebApp(tickets: GithubTicketProvider | MockTicketProvider) {
+  const a = Fastify();
+  const scm = new GithubScmProvider({ token: 't', repos: ['acme/api', 'acme/web'], apiUrl: 'https://api.github.com', graphqlUrl: 'https://api.github.com/graphql', host: 'github.com' });
+  registerDispatchRoutes(a, { tickets, scm });
+  await a.ready();
+  return a;
+}
+
+test('#177: dispatch into a read-only repository getRepo can still read is refused with its reason', async () => {
+  process.env.ORG_MAX_COST_USD = '100';
+  const restore = stubGithub(readOnlyWeb);
+  try {
+    const a = await readOnlyWebApp(new MockTicketProvider());
+    const res = await a.inject({ method: 'POST', url: '/api/tickets/asf-1/dispatch', payload: { repoId: 'acme/web', maxCostUsd: 15 } });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error, 'repo_not_found');
+    assert.match(res.json().reason, /^The token can’t push to acme\/web\. It was left out when source control was checked, so ASF-1 can’t start there\.$/);
+    await a.close();
+  } finally { restore(); }
+});
+
+test('#177: the preview suggests nothing for an issue whose own repository was left out', async () => {
+  const restore = stubGithub(readOnlyWeb);
+  try {
+    const a = await readOnlyWebApp(new GithubTicketProvider({ token: 't', repos: ['acme/api', 'acme/web'], bucketMap: [], apiUrl: 'https://api.github.com' }));
+    const res = await a.inject({ method: 'GET', url: '/api/tickets/acme%2Fweb%239/dispatch' });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json().suggestedRepoId, null);
+    assert.deepEqual(res.json().repos.map((r: { path: string }) => r.path), ['acme/api']);
+    // Queued, it would not start in the only working repository either.
+    const queued = await a.inject({ method: 'POST', url: '/api/tickets/repo-preview', payload: { ids: ['acme/web#9'] } });
+    const [p] = queued.json().previews as { repoId: string | null; reason: string }[];
+    assert.equal(p.repoId, null);
+    assert.match(p.reason, /^The token can’t push to acme\/web\. It was left out/);
+    await a.close();
+  } finally { restore(); }
+});
+
 test('preview suggestedRepoId is null for a mock ticket (provider has no suggestion)', async () => {
   const a = await app();
   const res = await a.inject({ method: 'GET', url: '/api/tickets/asf-1/dispatch' });

@@ -178,3 +178,100 @@ test('pickRepo with several code hosts: the same path on two is ambiguous; a qua
   const suggested = await pickRepo({ tickets: tickets('acme/web'), scm }, ticket, ready.repos);
   assert.ok(!suggested.ok && suggested.code === 'repo_ambiguous', 'a ticket\'s own bare repo on two hosts is not guessed');
 });
+
+// --- #177: a configured repository that can't be used is left out, not fatal ---
+const GONE = { repo: 'acme/gone', reason: 'The token can’t push to acme/gone.' };
+function skipping(): ScmProvider {
+  return {
+    kind: 'github',
+    preflight: async () => ({ ok: true, identity: 'me', skipped: [GONE] }),
+    searchRepos: async () => [repo('acme/one'), repo('acme/two')],
+    // getRepo would still read it: the token can see the repository, just not push.
+    getRepo: async (id: string) => repo(id.replace(/^github:/, '')),
+  } as unknown as ScmProvider;
+}
+
+test('#177: one skipped repository still starts with the others; skipped is qualified with its connection', async () => {
+  const r = await startReadiness(skipping());
+  assert.ok(r.ok);
+  assert.deepEqual(r.repos.map((x) => x.id), ['acme/one', 'acme/two']);
+  assert.deepEqual(r.skipped, [{ repo: 'github:acme/gone', reason: GONE.reason }]);
+  const set = await startReadiness(new ScmSet(async () => skipping(), () => ['github']).live);
+  assert.ok(set.ok);
+  assert.deepEqual(set.skipped, [{ repo: 'github:acme/gone', reason: GONE.reason }]);
+});
+
+test('#177: pickRepo refuses a skipped repository, asked for or suggested, with its reason', async () => {
+  const scm = skipping();
+  const r = await startReadiness(scm);
+  assert.ok(r.ok);
+  for (const asked of ['acme/gone', 'github:acme/gone']) {
+    const got = await pickRepo({ tickets: tickets(), scm }, ticket, r.repos, asked, r.skipped);
+    assert.ok(!got.ok && got.code === 'repo_not_found', asked);
+    assert.match(got.reason, /^The token can’t push to acme\/gone\. .*T-1 can’t start there\.$/);
+  }
+  const suggested = await pickRepo({ tickets: tickets('acme/gone'), scm }, ticket, r.repos, null, r.skipped);
+  assert.ok(!suggested.ok && suggested.code === 'repo_not_found');
+  const other = await pickRepo({ tickets: tickets(), scm }, ticket, r.repos, 'acme/two', r.skipped);
+  assert.ok(other.ok && other.repo.id === 'acme/two', 'the others still pick');
+});
+
+// --- #177 review: a ticket about a skipped repository never lands in the only working one ---
+const WEB = { repo: 'github:acme/web', reason: 'GitHub can’t find acme/web. It was renamed, deleted or made private, or the token can’t see it.' };
+const PLATFORM = { repo: 'github:acme/platform', reason: 'GitHub can’t find acme/platform.', group: true as const };
+const API = repo('acme/api');
+const about = (title: string, body = '') => ({ id: 't1', key: 'T-1', title, body }) as Ticket;
+const LEFT_OUT = /^GitHub can’t find acme\/web\. .*It was left out when source control was checked, so T-1 can’t start there\.$/;
+
+/** pickRepo and previewRepo on one connected acme/api with acme/web (and a group) skipped. */
+async function whereFor(t: Ticket, requested?: string) {
+  const scm = { kind: 'github', getRepo: async (id: string) => repo(id.replace(/^github:/, '')) } as unknown as ScmProvider;
+  const picked = await pickRepo({ tickets: tickets(), scm }, t, [API], requested, [WEB, PLATFORM]);
+  const preview = previewRepo(tickets(), t, [API], 'github', 1, [WEB, PLATFORM]);
+  return { picked, preview };
+}
+
+test('#177: a ticket that names only the skipped acme/web is refused, not sent to acme/api', async () => {
+  const { picked, preview } = await whereFor(about('Fix the login page in acme/web'));
+  assert.ok(!picked.ok && picked.code === 'repo_not_found');
+  assert.match(picked.reason, LEFT_OUT);
+  assert.equal(preview.repoId, null);
+  assert.match(preview.reason, LEFT_OUT);
+  assert.deepEqual(preview.mentionedRepoIds, [], 'mentionedRepoIds stays connected-only');
+});
+
+test('#177: title names the skipped repository, body the working one: refused', async () => {
+  const { picked, preview } = await whereFor(about('Fix acme/web', 'The API in acme/api is fine.'));
+  assert.ok(!picked.ok);
+  assert.match(picked.reason, LEFT_OUT);
+  assert.equal(preview.repoId, null);
+  assert.deepEqual(preview.mentionedRepoIds, ['acme/api']);
+});
+
+test('#177: title names the working repository, body the skipped one: the working one', async () => {
+  const { picked, preview } = await whereFor(about('Fix acme/api', 'Called from acme/web.'));
+  assert.ok(picked.ok && picked.repo.id === 'acme/api');
+  assert.equal(preview.repoId, 'acme/api');
+  assert.equal(preview.reason, 'The ticket title mentions acme/api.');
+});
+
+test('#177: both named in the body settles nothing: ambiguous, never the only repository', async () => {
+  const { picked, preview } = await whereFor(about('Fix the login', 'See acme/web and acme/api.'));
+  assert.ok(!picked.ok && picked.code === 'repo_ambiguous');
+  assert.match(picked.reason, /It mentions acme\/api/);
+  assert.equal(preview.repoId, null);
+});
+
+test('#177: neither named: the only repository; a skipped group named in the text changes nothing', async () => {
+  for (const t of [about('Fix the login'), about('Fix the login in acme/platform')]) {
+    const { picked, preview } = await whereFor(t);
+    assert.ok(picked.ok && picked.repo.id === 'acme/api', t.title);
+    assert.equal(preview.repoId, 'acme/api', t.title);
+    assert.equal(preview.reason, 'acme/api is the only repository connected.');
+  }
+});
+
+test('#177: a requested working repository always starts there', async () => {
+  const { picked } = await whereFor(about('Fix acme/web'), 'acme/api');
+  assert.ok(picked.ok && picked.repo.id === 'acme/api');
+});

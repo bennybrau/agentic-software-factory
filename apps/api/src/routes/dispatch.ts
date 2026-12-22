@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { STANDARD_TEAM, GatePolicyError, ticketReposMentioned, isAdhocId, resolvePipeline, skipRoles, disabledRoles, reviewOnlyStages, parseReviewRequest, PipelineConfigError, parseRef, sameRef } from '@asf/shared';
+import { STANDARD_TEAM, GatePolicyError, isAdhocId, resolvePipeline, skipRoles, disabledRoles, reviewOnlyStages, parseReviewRequest, PipelineConfigError, parseRef, sameRef } from '@asf/shared';
 import type { GateConfig, Repo, ScmProvider, TeamTemplate, Ticket, TicketProvider } from '@asf/shared';
 import { registry, RunConflict } from '../registry/client.js';
 import type { RunWithTasks } from '@asf/shared';
@@ -11,7 +11,7 @@ import { ticketsFor } from '../tickets/route.js';
 import { computeRoleSkills } from './runs.js';
 import { EFFORT_LEVELS } from '@asf/shared';
 import type { Role } from '@asf/shared';
-import { startReadiness, pickRepo, previewRepo, mentionReason, repoOnHost, type RepoBlocker, type RepoPreview } from '../start-readiness.js';
+import { startReadiness, pickRepo, previewRepo, mentionReason, mentionsWithSkipped, skippedAs, repoOnHost, type RepoBlocker, type RepoPreview } from '../start-readiness.js';
 import { resolveRoleModels, applyRoleSkills, defaultRoleModels, catalogue, BadModelError, BadEffortError, type OrgRoleModels, type OrgRoleEfforts, type OrgRoleRuntimes } from '../models.js';
 
 /** A dispatch that a caller can act on: `ok` runs are created; the rest carry a machine reason. */
@@ -121,7 +121,7 @@ export async function dispatchTicket(given: { tickets: TicketProvider; scm: ScmP
     repo = review.repo;
     reviewTarget = review.target;
   } else {
-    const picked = await pickRepo(deps, ticket, ready.repos, input.repoId);
+    const picked = await pickRepo(deps, ticket, ready.repos, input.repoId, ready.skipped);
     if (!picked.ok) return { ok: false, code: picked.code, reason: picked.reason, link: picked.link };
     repo = picked.repo;
   }
@@ -248,7 +248,7 @@ export function registerDispatchRoutes(app: FastifyInstance, deps: { tickets: Ti
       const tickets = ticketsFor(deps.tickets, id);
       const ticket = await tickets.get(id).catch(() => null);
       if (!ticket) return { ticketId: id, repoId: null, reason: `Couldn't read ticket ${id}.`, mentionedRepoIds: [] };
-      return previewRepo(tickets, ticket, ready.repos, deps.scm.kind, ready.hosts.length);
+      return previewRepo(tickets, ticket, ready.repos, deps.scm.kind, ready.hosts.length, ready.skipped);
     }));
     return { repos: ready.repos.map((r) => ({ id: r.id, path: r.path })), previews };
   });
@@ -261,6 +261,7 @@ export function registerDispatchRoutes(app: FastifyInstance, deps: { tickets: Ti
     // and says why (with a link to fix it), the same check the POST enforces.
     const ready = await startReadiness(deps.scm);
     const repos = ready.ok ? ready.repos : [];
+    const skipped = ready.ok ? ready.skipped : [];
     const blocker = ready.ok ? null : { code: ready.code, reason: ready.reason, link: ready.link };
     const whyNot: string[] = [];
     if (blocker) whyNot.push(blocker.reason);
@@ -270,13 +271,16 @@ export function registerDispatchRoutes(app: FastifyInstance, deps: { tickets: Ti
     let suggestedRepoReason: string | null = null;
     const wanted = tickets.suggestedRepo?.(ticket) ?? null;
     if (wanted) {
-      const match = repos.find((r) => r.path === wanted || sameRef(r.id, wanted, deps.scm.kind)) ?? await deps.scm.getRepo(wanted).catch(() => null);
+      // A repository the start check left out is never fetched again: getRepo would find one the token can't push to.
+      const match = repos.find((r) => r.path === wanted || sameRef(r.id, wanted, deps.scm.kind))
+        ?? (skippedAs(skipped, wanted, deps.scm.kind) ? null : await deps.scm.getRepo(wanted).catch(() => null));
       if (match) { suggestedRepoId = match.id; suggestedRepoReason = providerReason(ticket, match, ready.hosts.length); }
     }
     // The repositories the ticket names. The tracker's own link (above) wins; otherwise the
     // first one named is preselected, and the person confirms it before anything starts.
-    const mentioned = ticketReposMentioned(ticket, repos);
-    if (!suggestedRepoId && mentioned[0]) {
+    // Text that settles on a repository the start check left out preselects nothing.
+    const { mentioned, leftOut } = mentionsWithSkipped(ticket, repos, skipped, deps.scm.kind);
+    if (!suggestedRepoId && mentioned[0] && !leftOut) {
       suggestedRepoId = mentioned[0].id;
       suggestedRepoReason = mentionReason(mentioned[0], ready.hosts.length);
     }

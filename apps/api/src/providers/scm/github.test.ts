@@ -267,7 +267,18 @@ test('preflight returns login; fails on empty token and on no-push permission', 
     { m: 'GET', re: /\/repos\/acme\/scratch$/, json: { ...REPO_JSON, permissions: { push: false } } },
   ]);
   try {
-    assert.deepEqual(await new GithubScmProvider(cfg()).preflight(), { ok: false, reason: 'token lacks push access to acme/scratch' });
+    assert.deepEqual(await new GithubScmProvider(cfg()).preflight(), { ok: false, reason: 'The token can’t push to acme/scratch.' });
+  } finally { s.restore(); }
+});
+
+test('preflight with two read-only repositories names each as a sentence', async () => {
+  const s = stubFetch([
+    { m: 'GET', re: /\/user$/, json: { login: 'octocat' } },
+    { m: 'GET', re: /\/repos\/acme\/(scratch|other)$/, json: { ...REPO_JSON, permissions: { push: false } } },
+  ]);
+  try {
+    assert.deepEqual(await new GithubScmProvider(cfg({ repos: ['acme/scratch', 'acme/other'] })).preflight(),
+      { ok: false, reason: 'The token can’t push to acme/scratch. The token can’t push to acme/other.' });
   } finally { s.restore(); }
 });
 
@@ -285,7 +296,7 @@ test('preflight explains a bad token and a missing repository in plain words, no
   ]);
   try {
     assert.deepEqual(await new GithubScmProvider(cfg()).preflight(),
-      { ok: false, reason: 'GitHub can’t find the repository acme/scratch. Check the spelling (owner/name), or that octocat has access to it.' });
+      { ok: false, reason: 'GitHub can’t find acme/scratch. It was renamed, deleted or made private, or the token can’t see it.' });
   } finally { s.restore(); }
 });
 

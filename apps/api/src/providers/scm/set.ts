@@ -1,5 +1,5 @@
 import { connectionKind, connectionList, formatRef, parseRef, scmProviderKindSchema } from '@asf/shared';
-import type { ChangeRequest, Repo, ScmProvider, ScmProviderKind } from '@asf/shared';
+import type { ChangeRequest, Repo, ScmProvider, ScmProviderKind, SkippedRepo } from '@asf/shared';
 import { cfg } from '../../settings.js';
 import { ScmProviderRegistry } from './registry.js';
 
@@ -47,7 +47,8 @@ export function scmConnections(connectionsOf: (key: 'SCM_PROVIDERS' | 'SCM_PROVI
 
 /** One code host's state, as the start check reports it. */
 export interface ScmHostState { connection: string; ok: boolean; reason?: string }
-export interface ScmSetReadiness { hosts: ScmHostState[]; repos: Repo[] }
+/** `skipped`: configured repositories a ready host left out, each `repo` qualified with its connection. */
+export interface ScmSetReadiness { hosts: ScmHostState[]; repos: Repo[]; skipped: SkippedRepo[] }
 /** The set's `live` facade: a ScmProvider that routes to the right host, plus the all-hosts start check. */
 export type ScmSetLive = ScmProvider & { readiness(): Promise<ScmSetReadiness> };
 
@@ -150,16 +151,23 @@ export class ScmSet {
   /**
    * Every host's preflight, and the repositories of the ones that pass. A
    * preflight that throws counts as down; a host that is down drops out of the
-   * list with its reason and the others still work.
+   * list with its reason and the others still work. The repositories a ready
+   * host left out come back in `skipped`.
    */
   async readiness(): Promise<ScmSetReadiness> {
     const conns = this.connections;
     const checked = await Promise.allSettled(conns.map((c) => this.host(c).scm.preflight()));
+    const skipped = checked.flatMap((r, i) => (r.status === 'fulfilled' && r.value.ok ? qualifySkipped(conns[i], r.value.skipped) : []));
     const hosts: ScmHostState[] = checked.map((r, i) => {
       if (r.status === 'rejected') return { connection: conns[i], ok: false, reason: (r.reason as Error)?.message ?? String(r.reason) };
       return r.value.ok ? { connection: conns[i], ok: true } : { connection: conns[i], ok: false, reason: r.value.reason };
     });
     const lists = await Promise.all(hosts.map((h) => (h.ok ? this.host(h.connection).scm.searchRepos('').catch(() => [] as Repo[]) : [])));
-    return { hosts, repos: lists.flat() };
+    return { hosts, repos: lists.flat(), skipped };
   }
+}
+
+/** A host's skipped repositories, each qualified with the connection (`gitlab:acme/web`). */
+export function qualifySkipped(connection: string, skipped: SkippedRepo[] = []): SkippedRepo[] {
+  return skipped.map((s) => ({ ...s, repo: formatRef(connection, s.repo) }));
 }

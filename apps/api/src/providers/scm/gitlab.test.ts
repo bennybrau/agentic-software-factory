@@ -239,7 +239,18 @@ test('preflight returns username; fails on empty token and on below-Developer ac
     { m: 'GET', re: /\/projects\/acme%2Fscratch$/, json: { ...PROJECT_JSON, permissions: { project_access: { access_level: 20 }, group_access: null } } },
   ]);
   try {
-    assert.deepEqual(await new GitlabScmProvider(cfg()).preflight(), { ok: false, reason: 'token lacks push access to acme/scratch' });
+    assert.deepEqual(await new GitlabScmProvider(cfg()).preflight(), { ok: false, reason: 'The token can’t push to acme/scratch.' });
+  } finally { s.restore(); }
+});
+
+test('preflight with two read-only projects names each as a sentence', async () => {
+  const s = stubFetch([
+    { m: 'GET', re: /\/user$/, json: { username: 'octocat' } },
+    { m: 'GET', re: /\/projects\/acme%2F(scratch|other)$/, json: { ...PROJECT_JSON, permissions: { project_access: { access_level: 20 }, group_access: null } } },
+  ]);
+  try {
+    assert.deepEqual(await new GitlabScmProvider(cfg({ repos: ['acme/scratch', 'acme/other'] })).preflight(),
+      { ok: false, reason: 'The token can’t push to acme/scratch. The token can’t push to acme/other.' });
   } finally { s.restore(); }
 });
 
@@ -267,7 +278,7 @@ test('preflight explains a bad token and a missing project in plain words, not r
   ]);
   try {
     assert.deepEqual(await new GitlabScmProvider(cfg()).preflight(),
-      { ok: false, reason: 'GitLab can’t find the project acme/scratch. Check the spelling (group/project), or that octocat has access to it.' });
+      { ok: false, reason: 'GitLab can’t find acme/scratch. It was renamed, deleted or made private, or the token can’t see it.' });
   } finally { s.restore(); }
 });
 
@@ -396,7 +407,11 @@ test('deep paths are url-encoded in group and project paths', async () => {
   } finally { s.restore(); }
 });
 
-test('preflight checks each group and names a missing or hidden one in plain words', async () => {
+test('preflight checks each group; a missing or hidden one is left out, named in plain words', async () => {
+  const why: Record<number, string> = {
+    404: 'GitLab can’t find acme/gone. It was renamed, deleted or made private, or the token can’t see it.',
+    403: 'GitLab refuses the token access to acme/gone (403).',
+  };
   for (const status of [404, 403]) {
     const s = stubFetch([
       { m: 'GET', re: /\/user$/, json: { username: 'octocat' } },
@@ -406,7 +421,7 @@ test('preflight checks each group and names a missing or hidden one in plain wor
     ]);
     try {
       const r = await new GitlabScmProvider(cfg({ groups: ['acme', 'acme/gone'] })).preflight();
-      assert.deepEqual(r, { ok: false, reason: 'GitLab can’t find the group acme/gone, or octocat can’t see it. Check the spelling (group or group/subgroup) and that octocat is a member.' });
+      assert.deepEqual(r, { ok: true, identity: 'octocat', skipped: [{ repo: 'acme/gone', reason: why[status], group: true }] });
       assert.equal(s.calls[0].url, 'https://gitlab.com/api/v4/user');
     } finally { s.restore(); }
   }

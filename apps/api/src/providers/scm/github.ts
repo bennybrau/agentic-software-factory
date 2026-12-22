@@ -1,8 +1,9 @@
 import {
   isFactoryComment, markFactoryComment,
-  type ChangeRequest, type Preflight, type Repo, type ReviewThread, type ScmProvider,
+  type ChangeRequest, type Preflight, type Repo, type ReviewThread, type ScmProvider, type SkippedRepo,
 } from '@asf/shared';
 import { credentialRejected } from '../rejected.js';
+import { allSkipped, rateLimitNote, repoSkipReason } from '../repo-skip.js';
 import { changeRequestMentionsKey } from './ticket-key.js';
 
 /**
@@ -27,6 +28,7 @@ export interface GithubScmConfig {
 interface GhRepo {
   full_name: string; html_url: string; default_branch: string;
   clone_url: string; id: number;
+  permissions?: { push?: boolean };
 }
 interface GhPull {
   number: number; html_url: string; title: string; draft: boolean;
@@ -82,7 +84,7 @@ export class GithubScmProvider implements ScmProvider {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(`GitHub ${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
+      throw new Error(`GitHub ${method} ${path} → ${res.status}: ${rateLimitNote(res)}${text.slice(0, 300)}`);
     }
     return (res.status === 204 ? (undefined as T) : ((await res.json()) as T));
   }
@@ -140,34 +142,50 @@ export class GithubScmProvider implements ScmProvider {
     // Plain answers for the two failures a person can fix; anything else keeps the raw detail.
     const status = (e: unknown) => Number(/→ (\d{3}):/.exec((e as Error).message)?.[1] ?? 0);
     let me: { login: string };
+    const skipped: SkippedRepo[] = [];
     try {
       me = await this.gh<{ login: string }>('GET', '/user');
       this.me = me.login;
+      // Verify push access to each configured repo — a read-only token would open a PR then fail to merge.
+      // One that is gone, closed to us or read-only is left out (repo-skip.ts); the rest still work.
+      for (const rp of this.cfg.repos) {
+        const got = await this.usable(rp);
+        if ('reason' in got) skipped.push({ repo: rp, reason: got.reason });
+      }
     } catch (e) {
       if (status(e) === 401) return credentialRejected('GitHub');
       return { ok: false, reason: (e as Error).message };
     }
-    // Verify push access to each configured repo — a read-only token would open a PR then fail to merge.
-    for (const rp of this.cfg.repos) {
-      try {
-        const r = await this.gh<GhRepo & { permissions?: { push?: boolean } }>('GET', `/repos/${rp}`);
-        if (r.permissions && r.permissions.push === false) {
-          return { ok: false, reason: `token lacks push access to ${rp}` };
-        }
-      } catch (e) {
-        // GitHub answers 404 both for a repo that doesn't exist and one the token can't see.
-        if (status(e) === 404) return { ok: false, reason: `GitHub can’t find the repository ${rp}. Check the spelling (owner/name), or that ${me.login} has access to it.` };
-        return { ok: false, reason: (e as Error).message };
-      }
+    if (skipped.length && skipped.length === this.cfg.repos.length) return allSkipped(skipped);
+    return skipped.length ? { ok: true, identity: me.login, skipped } : { ok: true, identity: me.login };
+  }
+
+  /**
+   * One configured repo, or why it is left out: gone or closed to us (repo-skip.ts),
+   * or no push access. Any other failure (a dead token, a rate limit, GitHub down) throws.
+   */
+  private async usable(rp: string): Promise<{ repo: GhRepo } | { reason: string }> {
+    let r: GhRepo;
+    try {
+      r = await this.gh<GhRepo>('GET', `/repos/${rp}`);
+    } catch (e) {
+      // GitHub answers 404 both for a repo that doesn't exist and one the token can't see.
+      const reason = repoSkipReason('GitHub', rp, e);
+      if (reason === null) throw e;
+      return { reason };
     }
-    return { ok: true, identity: me.login };
+    if (r.permissions && r.permissions.push === false) return { reason: `The token can’t push to ${rp}.` };
+    return { repo: r };
   }
 
   async searchRepos(q: string): Promise<Repo[]> {
-    // Scope to the configured repos; match by substring. Fetch each once.
+    // Scope to the configured repos; match by substring. Fetch each once; a skipped one drops out.
     const matches = this.cfg.repos.filter((rp) => rp.toLowerCase().includes(q.toLowerCase()));
     const out: Repo[] = [];
-    for (const rp of matches) out.push(this.toRepo(await this.gh<GhRepo>('GET', `/repos/${rp}`)));
+    for (const rp of matches) {
+      const got = await this.usable(rp);
+      if ('repo' in got) out.push(this.toRepo(got.repo));
+    }
     return out;
   }
 

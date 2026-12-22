@@ -1,9 +1,10 @@
 import { ticketMatches } from '@asf/shared';
 import type {
-  Preflight, Ticket, TicketBucket, TicketComment, TicketLink, TicketListQuery,
+  Preflight, SkippedRepo, Ticket, TicketBucket, TicketComment, TicketLink, TicketListQuery,
   TicketProvider, TicketProviderCapabilities, TicketTransition,
 } from '@asf/shared';
-import { preflightFailure } from '../rejected.js';
+import { httpStatusOf, preflightFailure } from '../rejected.js';
+import { allSkipped, rateLimitNote, repoSkipReason } from '../repo-skip.js';
 
 /**
  * GitHub Issues as a TicketProvider. One token (repo + issues scopes) covers
@@ -126,7 +127,7 @@ export class GithubTicketProvider implements TicketProvider {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(`GitHub ${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
+      throw new Error(`GitHub ${method} ${path} → ${res.status}: ${rateLimitNote(res)}${text.slice(0, 300)}`);
     }
     return (res.status === 204 ? (undefined as T) : ((await res.json()) as T));
   }
@@ -156,9 +157,20 @@ export class GithubTicketProvider implements TicketProvider {
     if (this.cfg.repos.length === 0) return { ok: false, reason: 'GITHUB_REPOS is empty (no owner/repo to read)' };
     try {
       const me = await this.gh<{ login: string }>('GET', '/user');
-      // Confirm every configured repo is reachable with this token.
-      for (const rp of this.cfg.repos) await this.gh('GET', `/repos/${rp}`);
-      return { ok: true, identity: me.login };
+      // Confirm every configured repo is reachable with this token. One that is gone
+      // or closed to us is left out (repo-skip.ts); the rest still work.
+      const skipped: SkippedRepo[] = [];
+      for (const rp of this.cfg.repos) {
+        try {
+          await this.gh('GET', `/repos/${rp}`);
+        } catch (e) {
+          const reason = repoSkipReason('GitHub', rp, e);
+          if (reason === null) throw e;
+          skipped.push({ repo: rp, reason });
+        }
+      }
+      if (skipped.length === this.cfg.repos.length) return allSkipped(skipped);
+      return skipped.length ? { ok: true, identity: me.login, skipped } : { ok: true, identity: me.login };
     } catch (e) {
       return preflightFailure('GitHub', e);
     }
@@ -191,22 +203,35 @@ export class GithubTicketProvider implements TicketProvider {
     const since = q.updatedWithinDays && q.updatedWithinDays > 0
       ? `&since=${new Date(Date.now() - q.updatedWithinDays * 86_400_000).toISOString()}` : '';
     const all: Ticket[] = [];
+    const skipped: SkippedRepo[] = [];
     for (const repoPath of scope) {
       // GitHub's issues endpoint returns pull requests too, and they count toward the
       // 100-per-page. One page on an active repo can be mostly PRs and hide older
       // open issues, so follow every page (bounded) and drop the PRs.
-      for (let page = 1; page <= MAX_ISSUE_PAGES; page++) {
-        const issues = await this.gh<GhIssue[]>(
-          'GET',
-          `/repos/${repoPath}/issues?state=${state}&per_page=100&sort=updated&direction=desc&page=${page}${since}`,
-        );
-        for (const issue of issues) {
-          if (issue.pull_request) continue;
-          all.push(this.toTicket(repoPath, issue));
+      const got: Ticket[] = [];
+      try {
+        for (let page = 1; page <= MAX_ISSUE_PAGES; page++) {
+          const issues = await this.gh<GhIssue[]>(
+            'GET',
+            `/repos/${repoPath}/issues?state=${state}&per_page=100&sort=updated&direction=desc&page=${page}${since}`,
+          );
+          for (const issue of issues) {
+            if (issue.pull_request) continue;
+            got.push(this.toTicket(repoPath, issue));
+          }
+          if (issues.length < 100) break;
         }
-        if (issues.length < 100) break;
+      } catch (e) {
+        // A repository that is gone or closed to us drops out; the others still list.
+        const reason = repoSkipReason('GitHub', repoPath, e);
+        if (reason === null) throw e;
+        skipped.push({ repo: repoPath, reason });
+        continue;
       }
+      all.push(...got);
     }
+    // Every repository in scope dropped out: an empty list would read as "no work", so say why.
+    if (scope.length && skipped.length === scope.length) throw new Error(allSkipped(skipped).reason);
     let out = all;
     // GitHub Issues has no server push-down for these (state=all is required so
     // label-mapped buckets stay reachable), so filter the fetched set — mirroring
@@ -225,7 +250,23 @@ export class GithubTicketProvider implements TicketProvider {
 
   async get(id: string): Promise<Ticket> {
     const { repoPath, number } = parseTicketId(id);
-    const issue = await this.gh<GhIssue>('GET', `/repos/${repoPath}/issues/${number}`);
+    let issue: GhIssue;
+    try {
+      issue = await this.gh<GhIssue>('GET', `/repos/${repoPath}/issues/${number}`);
+    } catch (e) {
+      if (repoSkipReason('GitHub', repoPath, e) === null) throw e;
+      // GitHub answers 404 both for a missing issue and a missing repository; ask the repository which.
+      try {
+        await this.gh('GET', `/repos/${repoPath}`);
+      } catch (e2) {
+        const reason = repoSkipReason('GitHub', repoPath, e2);
+        if (reason === null) throw e2;
+        throw new Error(`Can’t read ${id}. ${reason}`);
+      }
+      const status = httpStatusOf(e);
+      if (status === 404 || status === 410) throw new Error(`Can’t read ${id}. There is no such issue in ${repoPath}, or it was deleted.`);
+      throw e;
+    }
     return this.toTicket(repoPath, issue);
   }
 

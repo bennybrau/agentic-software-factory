@@ -331,6 +331,23 @@ test('one TICKET_PROVIDER: one connection, and the same reason and identity as b
   await a.close();
 });
 
+test('#177: a skipped repository rides on its connection; the connection stays done', async () => {
+  stubRegistry();
+  process.env.TICKET_PROVIDER = 'github';
+  process.env.SCM_PROVIDER = 'github';
+  const skipped = [{ repo: 'acme/gone', reason: 'GitHub can’t find acme/gone.' }];
+  const a = await app(
+    ticketSet(['github'], async () => ({ ok: true, identity: 'octocat', skipped })),
+    scmSet(['github'], async () => ({ ok: true, identity: 'octocat' })),
+  );
+  const s = status((await a.inject({ method: 'GET', url: '/api/setup/status' })).json());
+  assert.equal(item(s, 'ticket').done, true);
+  assert.equal(item(s, 'ticket').problem, undefined);
+  assert.deepEqual(item(s, 'ticket').connections, [{ connection: 'github', ok: true, identity: 'octocat', reason: 'Connected as octocat', skipped }]);
+  assert.deepEqual(item(s, 'scm').connections, [{ connection: 'github', ok: true, identity: 'octocat', reason: 'Connected as octocat' }], 'nothing skipped: no key');
+  await a.close();
+});
+
 test('hot-swap: PUT TICKET_PROVIDERS lists both trackers; DELETE drops back to one', async () => {
   stubRegistry({ org: { TICKET_PROVIDER: 'jira' } });
   await loadOrgSettings();

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { registry } from '../registry/client.js';
 import { describe, cfg } from '../settings.js';
-import { connectionKind, detectTeamAi, subscriptionSharingWarning } from '@asf/shared';
+import { connectionKind, detectTeamAi, subscriptionSharingWarning, type SkippedRepo } from '@asf/shared';
 import { describeAgentAuth } from '../agent-auth.js';
 import { resolveIdentity } from '../identity.js';
 import { providerPreflights, resetPreflightCache, type ConnectionPf, type Pf, type PreflightDeps } from '../provider-preflights.js';
@@ -45,7 +45,8 @@ export interface SetupItem {
   problem?: 'credential-rejected' | 'connection-failed';
 }
 
-export interface SetupConnection { connection: string; ok: boolean; identity?: string; reason?: string }
+/** `skipped`: configured repositories this connection left out (#177). The connection is still done. */
+export interface SetupConnection { connection: string; ok: boolean; identity?: string; reason?: string; skipped?: SkippedRepo[] }
 
 export interface SetupStatus {
   items: SetupItem[];
@@ -70,7 +71,7 @@ function connectionItem(opts: { key: string; kind: string; pf: Pf; envPinned: bo
   else if (isMock) reason = mockNote;
   else reason = pf.reason ?? 'Connection test failed — check the details in Settings.';
   const problem = !isMock && !pf.ok ? (pf.credentialRejected ? 'credential-rejected' as const : 'connection-failed' as const) : undefined;
-  return { done, reason, identity: done ? pf.identity : undefined, problem };
+  return { done, reason, identity: done ? pf.identity : undefined, problem, skipped: done && pf.skipped?.length ? pf.skipped : undefined };
 }
 
 /**
@@ -91,7 +92,7 @@ function providerItem(opts: {
   const reason = rows.length === 1 ? rows[0].reason
     : (done ? rows : failing).map((r) => `${r.label}: ${r.reason}`).join('; ');
   const problem = failing.find((r) => r.problem)?.problem;
-  const connections = rows.map((r) => ({ connection: r.connection, ok: r.done, ...(r.identity ? { identity: r.identity } : {}), reason: r.reason }));
+  const connections = rows.map((r) => ({ connection: r.connection, ok: r.done, ...(r.identity ? { identity: r.identity } : {}), reason: r.reason, ...(r.skipped ? { skipped: r.skipped } : {}) }));
   return { id, title, done, reason, identity: done ? rows[0]?.identity : undefined, connections, envPinned, link, ...(problem ? { problem } : {}) };
 }
 

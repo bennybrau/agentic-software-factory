@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { SetupNotice } from '../components/q/SetupNotice';
+import { SkippedRepos } from '../components/q/SkippedRepos';
 import { ESSENTIALS, LATER, QTip, type Question } from '../components/q/questions';
 import { useSettingsStore, type SettingsStore } from '../components/q/ui';
 import { CrewPicturesSection } from '../components/ThemeSettings';
@@ -43,6 +44,7 @@ export function Settings() {
       <h2>Settings</h2>
       <p className="muted" style={{ marginTop: 0 }}>Your answers from setup. Click one to change it. Changes apply to the next ticket.</p>
       <SetupNotice />
+      <SkippedRepos />
 
       {section('The essentials', null, ESSENTIALS)}
       {section('When you’re ready', 'Good defaults are already set', LATER)}

@@ -43,3 +43,15 @@ test('a connection whose build throws is a failed check; the others still pass',
   assert.deepEqual(r.tickets, [{ connection: 'jira', pf: { ok: false, reason: 'JIRA_BASE_URL is empty' } }]);
   assert.deepEqual(r.scm, [{ connection: 'github', pf: { ok: true, identity: 'bot' } }]);
 });
+
+test('#177: skipped repositories reach the preflight results but never /health', async () => {
+  const skipped = [{ repo: 'acme/gone', reason: 'GitHub can’t find acme/gone.' }];
+  const d = sets(['github'], ['github'], async (): Promise<Preflight> => ({ ok: true, identity: 'octocat', skipped }));
+  const r = await providerPreflights(d);
+  assert.deepEqual(r.tickets, [{ connection: 'github', pf: { ok: true, identity: 'octocat', skipped } }]);
+  assert.deepEqual(r.scm, [{ connection: 'github', pf: { ok: true, identity: 'octocat', skipped } }]);
+  const body = healthBody(d);
+  assert.deepEqual(body.tickets, [{ connection: 'github', ok: true }]);
+  assert.deepEqual(body.scm, [{ connection: 'github', ok: true }]);
+  assert.doesNotMatch(JSON.stringify(body), /acme\/gone|skipped/);
+});

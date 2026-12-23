@@ -76,7 +76,7 @@ export const runEventSchema = z.object({
   seq: z.number().int(),
   kind: z.string().min(1).max(64),   // open string; RUN_EVENT_KINDS are the ones the UI renders specially
   source: z.enum(['orchestrator', 'agent', 'worker', 'human', 'ci', 'connector']),
-  payload: z.record(z.unknown()).default({}),
+  payload: z.record(z.string(), z.unknown()).default({}),
   at: z.string(),
 });
 export type RunEvent = z.infer<typeof runEventSchema>;

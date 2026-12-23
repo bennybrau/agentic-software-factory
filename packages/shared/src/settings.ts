@@ -17,6 +17,7 @@
  */
 
 import { modelCatalogExtraSchema } from './models.js';
+import { plainIssues } from './zod-text.js';
 
 export type SettingType = 'string' | 'number' | 'boolean' | 'enum' | 'json';
 export type Tier = 'env' | 'org';
@@ -267,7 +268,7 @@ export const SETTINGS = {
   RUNTIME_DEFAULT_REVIEWER: S({ type: 'string', default: 'claude-code', tiers: ['env', 'org'], group: 'Models & budget', readBy: ['api'], description: 'Agent runtime the reviewer runs on unless the dispatch overrides it (claude-code, codex, …).' }),
   MODEL_ALLOWLIST: S({ type: 'string', default: '', tiers: ['env', 'org'], group: 'Models & budget', readBy: ['api'], description: 'Comma-separated model ids this factory may run (blank = every catalogue model). On Vertex AI or Bedrock, list only the models enabled on your cloud project so a dispatch never offers one that would fail. Add provider-specific ids (claude-haiku-4-5@20251001, claude-sonnet-5[1m]) to MODEL_CATALOG_EXTRA first; an id in neither the built-ins nor MODEL_CATALOG_EXTRA is ignored. A role whose default model is hidden falls back to an allowed model of the same tier. [1m] ids price at the base rate (the long-context premium above 200K input tokens is not counted). Applies on the next dispatch, no restart.' }),
   MODEL_CATALOG_EXTRA: S({ type: 'json', default: {}, tiers: ['org'], group: 'Models & budget', readBy: ['api', 'worker'],
-    validate: (v) => { const r = modelCatalogExtraSchema.safeParse(v); return r.success ? null : r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; '); },
+    validate: (v) => { const r = modelCatalogExtraSchema.safeParse(v); return r.success ? null : plainIssues(r.error.issues, { whole: 'the value' }); },
     description: 'Models and providers added to the built-in catalogue, without a code change. Shape {"providers":[{"id","kind","baseUrl?","credentialKey?"}],"models":[{"id","label?","tier":"fast|balanced|max","providerId","runtimes":["codex",…],"rate?":{"inputPerM","outputPerM","cacheReadPerM?","cacheWritePerM?"}}]}. An entry with a built-in id replaces it. Applies on the next dispatch, no restart.' }),
   // Per-role reasoning effort (claude -p --effort). Blank = the CLI default. A dispatch may override each role.
   EFFORT_DEFAULT_PLANNER: S({ type: 'enum', values: EFFORT_LEVELS, default: 'high', tiers: ['env', 'org'], group: 'Models & budget', readBy: ['api'], description: 'Reasoning effort the planner runs with unless the dispatch overrides it.' }),

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { ADHOC_ALLOWED_MIME, adhocBodyLimitBytes, attachmentProblem, createAdhocRequestSchema, isAdhocId, safeAttachmentName } from '@asf/shared';
+import { ADHOC_ALLOWED_MIME, adhocBodyLimitBytes, attachmentProblem, createAdhocRequestSchema, isAdhocId, plainIssues, safeAttachmentName } from '@asf/shared';
 import type { AdhocFileInput, AdhocLimits } from '@asf/shared';
 import { config } from '../config.js';
 import { registry } from '../registry/client.js';
@@ -49,7 +49,7 @@ export function registerAdhocRoutes(app: FastifyInstance): void {
   // Only this route takes a big body: up to maxFiles files of maxFileMb each, base64.
   app.post('/api/adhoc', { bodyLimit: adhocBodyLimitBytes(limits) }, async (req, reply) => {
     const parsed = createAdhocRequestSchema.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'bad_request', reason: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') });
+    if (!parsed.success) return reply.code(400).send({ error: 'bad_request', reason: plainIssues(parsed.error.issues) });
     const { title, body } = parsed.data;
     const files = uniqueNames(parsed.data.files);
     // The declared size is the decoded size, so a lying client cannot slip a big file past the check.

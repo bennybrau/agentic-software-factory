@@ -96,7 +96,10 @@ test('POST /api/adhoc refuses a missing title, a disallowed type, too many files
   const a = await app((x) => registerAdhocRoutes(x));
   const post = (payload: unknown) => a.inject({ method: 'POST', url: '/api/adhoc', payload: payload as object });
 
-  assert.equal((await post({ title: '  ', body: 'x' })).statusCode, 400);
+  const blank = await post({ title: '  ', body: 'x' });
+  assert.equal(blank.statusCode, 400);
+  assert.deepEqual(blank.json(), { error: 'bad_request', reason: 'title is required' });
+  assert.equal((await post({ title: 7, body: 5 })).json().reason, 'title must be text; body must be text');
 
   const svg = await post({ title: 'T', files: [file('x.svg', 'image/svg+xml', BYTES)] });
   assert.equal(svg.statusCode, 400);

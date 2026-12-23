@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { SKILL_ID_RE, skillRolesSchema } from '@asf/shared';
+import { plainIssue, SKILL_ID_RE, skillRolesSchema } from '@asf/shared';
 import type { ThirdPartySkill } from '@asf/shared';
 import { registry } from '../registry/client.js';
 import { resolveIdentity } from '../identity.js';
@@ -105,7 +105,7 @@ export function registerSkillRoutes(app: FastifyInstance, deps: { fetchSkill?: t
     const b = (req.body ?? {}) as { enabled?: unknown; roles?: unknown };
     if (b.enabled !== undefined && typeof b.enabled !== 'boolean') return bad(reply, 400, 'bad_request', 'enabled must be true or false.');
     const roles = b.roles === undefined ? undefined : skillRolesSchema.safeParse(b.roles);
-    if (roles && !roles.success) return bad(reply, 400, 'bad_request', roles.error.issues[0]?.message ?? 'Send roles as a list of planner, implementer, tester, reviewer.');
+    if (roles && !roles.success) return bad(reply, 400, 'bad_request', plainIssue(roles.error.issues[0], { name: 'roles' }));
     const current = await find(req.params.id);
     if (!current) return bad(reply, 404, 'not_found', `no skill ${req.params.id}`);
     const enabled = typeof b.enabled === 'boolean' ? b.enabled : current.enabled;

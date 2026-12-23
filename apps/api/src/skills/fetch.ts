@@ -1,5 +1,5 @@
 import {
-  SKILL_ALLOWED_EXTENSIONS, SKILL_ENTRY_FILE, SKILL_MAX_FILES, SKILL_MAX_TOTAL_BYTES, SKILL_NAME_RE, skillFileSchema,
+  SKILL_ALLOWED_EXTENSIONS, SKILL_ENTRY_FILE, SKILL_MAX_FILES, SKILL_MAX_TOTAL_BYTES, SKILL_NAME_RE, plainIssue, skillFileSchema,
 } from '@asf/shared';
 import type { SkillFile } from '@asf/shared';
 
@@ -301,7 +301,7 @@ export async function fetchSkill(url: string, opts: { fetch?: typeof fetch; cred
         continue;
       }
       const ok = skillFileSchema.shape.path.safeParse(rel);
-      if (!ok.success) { skipped.push({ path: rel, reason: ok.error.issues[0]?.message ?? 'bad path' }); continue; }
+      if (!ok.success) { skipped.push({ path: rel, reason: plainIssue(ok.error.issues[0], { name: 'path' }) }); continue; }
       wanted.push({ path: rel, size: e.size });
     }
     if (!wanted.some((e) => e.path === SKILL_ENTRY_FILE)) return refuse(`There is no ${SKILL_ENTRY_FILE} in ${path || 'the root'} of ${loc.project} at ${ref}.`);

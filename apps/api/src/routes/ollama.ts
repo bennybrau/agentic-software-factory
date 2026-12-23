@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { ollamaCatalogueExtra, ollamaCatalogueRequestSchema, ollamaCheckRequestSchema, ollamaSourceSchema, SettingError } from '@asf/shared';
+import { ollamaCatalogueExtra, plainIssue, ollamaCatalogueRequestSchema, ollamaCheckRequestSchema, ollamaSourceSchema, SettingError } from '@asf/shared';
 import { cfg, putSetting } from '../settings.js';
 import { resolveIdentity } from '../identity.js';
 import { checkOllama, listOllamaModels } from '../ollama-check.js';
@@ -41,7 +41,7 @@ export function registerOllamaRoutes(app: FastifyInstance, o: {
 
   app.post('/api/providers/ollama/catalogue', async (req, reply) => {
     const p = ollamaCatalogueRequestSchema.safeParse(req.body);
-    if (!p.success) return reply.code(400).send({ error: 'bad_request', reason: p.error.issues[0]?.message ?? 'bad body' });
+    if (!p.success) return reply.code(400).send({ error: 'bad_request', reason: plainIssue(p.error.issues[0]) });
     const next = ollamaCatalogueExtra(p.data.models, readExtra());
     try {
       await write('MODEL_CATALOG_EXTRA', next, resolveIdentity(req).user || null);

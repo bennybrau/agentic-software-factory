@@ -124,6 +124,11 @@ publishes a `vX.Y.Z` release of the GHCR images
   priority or date go last. The sort is kept with the other filters.
 
 ### Changed
+- **Refusals name the field in plain words.** A bad request now says `title is required` or
+  `schedule.kind must be one of daily, weekly, monthly` instead of Zod's `Invalid input: expected
+  string, received undefined`. This covers ad-hoc and recurring tasks, Ollama models, skills, themes,
+  splits and `MODEL_CATALOG_EXTRA`. The README no longer says to add every repository to Hive first:
+  Hive learns repositories from the first run, and adding one only makes its docs and code searchable.
 - **Node 26 LTS.** The images, CI and `engines` move from Node 22 to Node 26 ("Lithium"), the
   current LTS. Running ASF on the host (setup modes 2 and 3) now needs **Node ≥ 26**. Node ≥ 25 no
   longer ships corepack, so run `npm i -g corepack` before `corepack enable`; the images do this

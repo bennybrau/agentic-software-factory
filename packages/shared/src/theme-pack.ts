@@ -1,6 +1,7 @@
 import { THEME_DECOR_SLOT, THEME_IMAGE_STATES, THEME_PICTURE_STATES, THEME_SLOTS, themeManifestSchema, type ThemeImageSlot, type ThemeImageState, type ThemeManifest, type ThemeSlot } from './theme.js';
 import { parseSlotImageZip, type SlotImage } from './avatars.js';
 import { BUILT_IN_THEMES } from './themes/index.js';
+import { plainIssue } from './zod-text.js';
 
 /**
  * Theme packs (M12): one zip holding an optional `theme.json` manifest and
@@ -79,7 +80,7 @@ export function parseThemePack(buf: Buffer, opts: { maxBytes: number; requireMan
     const parsed = themeManifestSchema.safeParse(json);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      return { ok: false, reason: `${THEME_MANIFEST_FILE}: ${issue.path.join('.') || '(top level)'}: ${issue.message}` };
+      return { ok: false, reason: `${THEME_MANIFEST_FILE}: ${plainIssue(issue, { whole: 'the file' })}` };
     }
     if (BUILT_IN_THEMES.some((t) => t.id === parsed.data.id)) {
       return { ok: false, reason: `"${parsed.data.id}" is a built-in theme. Give your theme a different id.` };

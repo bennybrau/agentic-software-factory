@@ -79,11 +79,15 @@ test('POST /api/recurring refuses a bad body, a weekly schedule with no weekday,
   const blank = await post({ ...INPUT, title: '  ' });
   assert.equal(blank.statusCode, 400);
   assert.equal(blank.json().error, 'bad_request');
-  assert.match(blank.json().reason, /^title: /);
+  assert.equal(blank.json().reason, 'title is required');
 
   const noDay = await post({ ...INPUT, schedule: { kind: 'weekly', weekdays: [], time: '09:00' } });
   assert.equal(noDay.statusCode, 400);
-  assert.match(noDay.json().reason, /schedule\.weekdays: Pick at least one weekday/);
+  assert.equal(noDay.json().reason, 'schedule.weekdays: Pick at least one weekday');
+
+  const badKind = await post({ ...INPUT, schedule: { kind: 'yearly', time: '09:00' } });
+  assert.equal(badKind.statusCode, 400);
+  assert.equal(badKind.json().reason, 'schedule.kind must be one of daily, weekly, monthly');
 
   const zone = await post({ ...INPUT, timezone: 'Mars/Olympus_Mons' });
   assert.equal(zone.statusCode, 400);

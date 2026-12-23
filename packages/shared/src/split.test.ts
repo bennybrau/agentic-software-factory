@@ -29,7 +29,7 @@ test('invalid splits are refused with a reason, never guessed at', () => {
     [plan(JSON.stringify([{ title: 'only one', body: 'b' }])), /at least 2/],
     [plan(JSON.stringify([{ title: 'a', body: 'b', dependsOn: [2] }, { title: 'c', body: 'd' }])), /may only depend on earlier/],
     [plan(JSON.stringify([{ title: 'a', body: 'b' }, { title: 'c', body: 'd', dependsOn: [2] }])), /may only depend on earlier/],
-    [plan(JSON.stringify([{ title: '', body: 'b' }, { title: 'c', body: 'd' }])), /sub-task 1 title/],
+    [plan(JSON.stringify([{ title: '', body: 'b' }, { title: 'c', body: 'd' }])), /^sub-task 1 title is required$/],
     [plan(JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ title: `t${i}`, body: 'b' })))), /at most 8/],
     ['```asf-split\n[]', /not closed/],
     [plan(two) + '\n' + plan(two), /2 `asf-split` blocks/],

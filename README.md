@@ -134,7 +134,9 @@ it and approve it (or type a correction in the plan chat). A few minutes later y
 1. Install Hive (on the same machine is fine) by following
    [Hive's setup steps](https://github.com/bennybrau/hive#set-it-up-on-a-host-machine). When the installer asks for
    teammates' names, include `asf-factory`, and keep the token it prints for it.
-2. In Hive's dashboard, go to **Repos → Add by URL** and add every repository ASF works on.
+2. Optional: in Hive's dashboard, go to **Repos → Add by URL** and add a repository only to make its docs and code
+   searchable. Hive learns about each repository from the first run that writes about it. A Hive installed before
+   that change refuses runs for repositories it doesn't know, so add them there.
 3. In ASF, open **Settings → Send finished work to Hive?** and enter:
    - Hive address: `http://host.docker.internal:8800` when Hive runs on the same machine, else Hive's network
      address.

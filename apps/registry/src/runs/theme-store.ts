@@ -1,4 +1,4 @@
-import { builtInTheme, themeManifestSchema, THEME_DECOR_SLOT, THEME_IMAGE_SLOTS, THEME_IMAGE_STATES } from '@asf/shared';
+import { builtInTheme, plainIssue, themeManifestSchema, THEME_DECOR_SLOT, THEME_IMAGE_SLOTS, THEME_IMAGE_STATES } from '@asf/shared';
 import type { ThemeImageInput, ThemeImageMetaWire, ThemeImageSlot, ThemeImageState, ThemeImageWire, ThemeManifest, ThemeRecordWire } from '@asf/shared';
 import type { Sql } from '../db/pool.js';
 import { NotFoundError } from './store.js';
@@ -60,7 +60,7 @@ export async function getTheme(sql: Sql, id: string): Promise<ThemeRecordWire | 
 /** Create or replace a custom theme, optionally with pictures, in one transaction. */
 export async function putTheme(sql: Sql, manifest: ThemeManifest, images: ThemeImageInput[], by: string | null): Promise<ThemeRecordWire> {
   const parsed = themeManifestSchema.safeParse(manifest);
-  if (!parsed.success) throw new ThemeError(`invalid theme: ${parsed.error.issues[0]?.message ?? 'bad manifest'}`);
+  if (!parsed.success) throw new ThemeError(`invalid theme: ${plainIssue(parsed.error.issues[0])}`);
   const m = parsed.data;
   if (builtInTheme(m.id)) throw new ThemeError(`"${m.id}" is a built-in theme`);
   await sql.begin(async (tx) => {

@@ -37,3 +37,4 @@ export * from './repo-mentions.js';
 export * from './hive-brief.js';
 export * from './refs.js';
 export * from './redact.js';
+export * from './zod-text.js';

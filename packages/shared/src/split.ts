@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { plainIssue } from './zod-text.js';
 
 /**
  * Planner-proposed splits. When a ticket is too big for one implementer pass /
@@ -56,7 +57,8 @@ export function parseSplit(planMd: string | null | undefined): SplitParse {
   const parsed = z.array(splitSubtaskSchema).safeParse(raw);
   if (!parsed.success) {
     const i = parsed.error.issues[0];
-    return { kind: 'invalid', reason: `sub-task ${i.path.length ? `${Number(i.path[0]) + 1} ${i.path.slice(1).join('.')}`.trim() : ''}: ${i.message}`.replace(/ +:/, ':') };
+    const reason = i.path.length ? plainIssue({ ...i, path: i.path.slice(1) }, { name: `sub-task ${Number(i.path[0]) + 1}` }) : plainIssue(i, { whole: 'the sub-task list' });
+    return { kind: 'invalid', reason };
   }
   const subtasks = parsed.data;
   // One part is allowed only as a hand-off to another repository.

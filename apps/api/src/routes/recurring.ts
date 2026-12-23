@@ -1,11 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { createRecurringTaskInputSchema, isValidTimeZone, sameRef, updateRecurringTaskInputSchema } from '@asf/shared';
+import { createRecurringTaskInputSchema, isValidTimeZone, plainIssues, sameRef, updateRecurringTaskInputSchema } from '@asf/shared';
 import type { ScmProvider } from '@asf/shared';
 import { registry } from '../registry/client.js';
 import { resolveIdentity } from '../identity.js';
 import { startReadiness } from '../start-readiness.js';
-
-const issues = (e: { issues: { path: PropertyKey[]; message: string }[] }) => e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
 
 /**
  * Recurring tasks (#188): an ad-hoc task the factory creates on a schedule. These
@@ -52,7 +50,7 @@ export function registerRecurringRoutes(app: FastifyInstance, deps: { scm: ScmPr
   app.post('/api/recurring', async (req, reply) => {
     if (await refused(reply, req.body)) return reply;
     const parsed = createRecurringTaskInputSchema.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'bad_request', reason: issues(parsed.error) });
+    if (!parsed.success) return reply.code(400).send({ error: 'bad_request', reason: plainIssues(parsed.error.issues) });
     const { task } = await registry.createRecurring(parsed.data, resolveIdentity(req).user || null);
     return reply.code(201).send({ task });
   });
@@ -60,7 +58,7 @@ export function registerRecurringRoutes(app: FastifyInstance, deps: { scm: ScmPr
   app.patch<{ Params: { id: string } }>('/api/recurring/:id', async (req, reply) => {
     if (await refused(reply, req.body)) return reply;
     const parsed = updateRecurringTaskInputSchema.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'bad_request', reason: issues(parsed.error) });
+    if (!parsed.success) return reply.code(400).send({ error: 'bad_request', reason: plainIssues(parsed.error.issues) });
     const { task: existing } = await registry.getRecurring(req.params.id);
     if (!existing) return reply.code(404).send({ error: 'not_found', reason: `no recurring task ${req.params.id}` });
     const { task } = await registry.updateRecurring(req.params.id, parsed.data);

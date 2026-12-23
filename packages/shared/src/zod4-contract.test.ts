@@ -85,7 +85,7 @@ test('settings: PIPELINE_STAGES and MODEL_CATALOG_EXTRA resolve valid values and
   assert.deepEqual(resolve('MODEL_CATALOG_EXTRA', {}, {}), {});
   assert.throws(
     () => resolve('MODEL_CATALOG_EXTRA', {}, { MODEL_CATALOG_EXTRA: { models: [{ id: 'x', tier: 'huge', providerId: 'ds', runtimes: [] }] } }),
-    (e: unknown) => e instanceof SettingError && /MODEL_CATALOG_EXTRA: models\.0\.tier: .*; models\.0\.runtimes: /.test((e as Error).message),
+    (e: unknown) => e instanceof SettingError && (e as Error).message === 'MODEL_CATALOG_EXTRA: models item 1 tier must be one of fast, balanced, max; models item 1 runtimes needs at least 1 item',
   );
 });
 

@@ -1,4 +1,4 @@
-import { skillInputSchema, skillRolesSchema } from '@asf/shared';
+import { plainIssue, skillInputSchema, skillRolesSchema } from '@asf/shared';
 import type { SkillFile, SkillInput, SkillRole, ThirdPartySkill } from '@asf/shared';
 import type { Sql } from '../db/pool.js';
 import { NotFoundError } from './store.js';
@@ -40,7 +40,7 @@ export async function getSkill(sql: Sql, id: string): Promise<ThirdPartySkill | 
 /** Create or replace a skill by id. A new skill starts off, for every role. */
 export async function putSkill(sql: Sql, skill: SkillInput): Promise<ThirdPartySkill> {
   const parsed = skillInputSchema.safeParse(skill);
-  if (!parsed.success) throw new SkillError(`invalid skill: ${parsed.error.issues[0]?.message ?? 'bad skill'}`);
+  if (!parsed.success) throw new SkillError(`invalid skill: ${plainIssue(parsed.error.issues[0])}`);
   const s = parsed.data;
   await sql`INSERT INTO skill (id, name, description, source_url, source_ref, commit_sha, files, added_by, updated_at)
     VALUES (${s.id}, ${s.name}, ${s.description}, ${s.sourceUrl}, ${s.sourceRef}, ${s.commitSha}, ${sql.json(s.files as never)}, ${s.addedBy}, clock_timestamp())
@@ -57,7 +57,7 @@ export async function setSkillState(sql: Sql, id: string, enabled: boolean, role
     rows = await sql`UPDATE skill SET enabled = ${enabled}, updated_at = clock_timestamp() WHERE id = ${id} RETURNING id`;
   } else {
     const parsed = skillRolesSchema.safeParse(roles);
-    if (!parsed.success) throw new SkillError(`invalid roles: ${parsed.error.issues[0]?.message ?? 'bad roles'}`);
+    if (!parsed.success) throw new SkillError(`invalid roles: ${plainIssue(parsed.error.issues[0], { name: 'roles' })}`);
     rows = await sql`UPDATE skill SET enabled = ${enabled}, roles = ${parsed.data}::text[], updated_at = clock_timestamp()
       WHERE id = ${id} RETURNING id`;
   }

@@ -48,7 +48,8 @@ export const teamTemplateSchema = z.object({
   name: z.string(),
   roles: z.array(teamRoleSchema).min(1),
   loop: z.object({ onReviewFail: roleSchema, maxIterations: z.number().int().nonnegative() }).nullable().default(null),
-  gates: gatesSchema.default(DEFAULT_GATES),
+  // A factory: Zod 4 hands back a shallow copy of a plain default, sharing the inner gate objects.
+  gates: gatesSchema.default(() => structuredClone(DEFAULT_GATES)),
   maxCostUsd: z.number().nonnegative().default(15),
   /**
    * Whether ASF merges the change request itself. Default true (open + merge).

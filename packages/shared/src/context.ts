@@ -170,7 +170,7 @@ export const runContextSchema = z.object({
   auth: runAuthSchema,
   /** Per-provider auth for every provider (M8 WP C); the worker picks the one its runtime talks to.
    * Defaults to {} so a previous-release api still parses; the worker then falls back to `auth`. */
-  auths: z.record(providerKindSchema, runAuthSchema).default({}),
+  auths: z.partialRecord(providerKindSchema, runAuthSchema).default({}),
   workerSettings: workerSettingsSchema.optional(),
   /** role -> org-tier skill blob. Absent role = no org skill. Optional on the wire so an older api still parses. */
   roleSkills: z.record(z.string(), z.string()).default({}),

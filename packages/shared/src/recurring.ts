@@ -68,17 +68,25 @@ export const recurringTaskSchema = z.object({
 });
 export type RecurringTask = z.infer<typeof recurringTaskSchema>;
 
-export const createRecurringTaskInputSchema = z.object({
+const recurringTaskInputFields = {
   title: z.string().trim().min(1).max(200),
-  body: z.string().max(100_000).default(''),
+  body: z.string().max(100_000),
   repoId: z.string().min(1),
   schedule: scheduleSchema,
   timezone: timeZoneSchema,
-  paused: z.boolean().default(false),
+  paused: z.boolean(),
+};
+
+export const createRecurringTaskInputSchema = z.object({
+  ...recurringTaskInputFields,
+  body: recurringTaskInputFields.body.default(''),
+  paused: recurringTaskInputFields.paused.default(false),
 });
 export type CreateRecurringTaskInput = z.infer<typeof createRecurringTaskInputSchema>;
 
-export const updateRecurringTaskInputSchema = createRecurringTaskInputSchema.partial();
+/** Built from the fields without their defaults: Zod 4 applies a default inside
+ * `.partial()`, which would reset an absent body/paused on every update. */
+export const updateRecurringTaskInputSchema = z.object(recurringTaskInputFields).partial();
 export type UpdateRecurringTaskInput = z.infer<typeof updateRecurringTaskInputSchema>;
 
 // ---------------------------------------------------------------------------

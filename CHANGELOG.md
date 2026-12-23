@@ -221,6 +221,12 @@ publishes a `vX.Y.Z` release of the GHCR images
   so a target repo whose code or tests extract PDF text (`pdftotext`, `pdfinfo`) can run
   them in the tester's run instead of failing on a missing binary. Adds about 10 MB.
 
+### Security
+- **Zod 4.** `@asf/shared` moves from `zod@3.25.76` to `^4.6.6`, which fixes GHSA-mrhx-c7xc-m3w5;
+  `pnpm audit --prod` is clean. What the schemas accept and fill in is unchanged (pinned by
+  `zod4-contract.test.ts`). Validation messages in a 400's `reason`/`issues` use Zod 4's wording
+  (e.g. "Required" now reads "Invalid input: expected string, received undefined").
+
 ### Added
 - **The worker image ships Python and uv.** `python3` (Debian's 3.13) and a pinned `uv`
   (0.11.26) are installed, so Python target repos can install and run their tests

@@ -35,7 +35,7 @@ export const stageConfigSchema = z.object({
 });
 export type StageConfig = z.infer<typeof stageConfigSchema>;
 
-export const pipelineStagesSchema = z.record(z.enum(PIPELINE_STAGES), stageConfigSchema).default({});
+export const pipelineStagesSchema = z.partialRecord(z.enum(PIPELINE_STAGES), stageConfigSchema).default({});
 export type PipelineStagesConfig = z.infer<typeof pipelineStagesSchema>;
 
 export class PipelineConfigError extends Error {}

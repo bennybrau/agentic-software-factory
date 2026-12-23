@@ -38,7 +38,7 @@ export const appendEventInputSchema = z.object({
   taskId: z.string().nullable().default(null),
   kind: z.string().min(1).max(64),
   source: runEventSchema.shape.source,
-  payload: z.record(z.unknown()).default({}),
+  payload: z.record(z.string(), z.unknown()).default({}),
 });
 export type AppendEventInput = z.infer<typeof appendEventInputSchema>;
 

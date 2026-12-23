@@ -85,6 +85,8 @@ export function plainIssue(issue: z.core.$ZodIssue, opts: PlainIssueOptions = {}
     }
     case 'invalid_value':
       return issue.values.length === 1 ? `${f} must be ${String(issue.values[0])}` : `${f} must be one of ${issue.values.map(String).join(', ')}`;
+    case 'unrecognized_keys':
+      return `${f} has ${issue.keys.length === 1 ? 'an unknown field' : 'unknown fields'}: ${issue.keys.join(', ')}`;
     case 'invalid_union': {
       // A discriminated union names the values its key may take.
       const options = (issue as { options?: unknown[] }).options;

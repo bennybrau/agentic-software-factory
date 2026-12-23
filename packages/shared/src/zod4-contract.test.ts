@@ -55,6 +55,8 @@ test('team: mutating parsed gates leaves DEFAULT_GATES alone', () => {
   team.gates.before_merge = { mode: 'auto' };
   team.gates.extra = { mode: 'notify' };
   delete team.gates.after_plan;
+  // The gate objects inside must not be shared either.
+  teamTemplateSchema.parse(minimalTeam).gates.after_plan!.mode = 'auto';
   assert.deepEqual(DEFAULT_GATES, before);
   assert.deepEqual(teamTemplateSchema.parse(minimalTeam).gates, before);
 });
